@@ -244,8 +244,9 @@ export function ApproveRequestDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-6 py-5">
-          <section className="overflow-hidden rounded-2xl border border-border/70 bg-muted/20">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-border/70 bg-muted/20">
             <div className="flex items-start gap-3 px-4 py-3.5">
               <span
                 className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground ring-1 ring-border/60"
@@ -257,17 +258,20 @@ export function ApproveRequestDialog({
                 <p className="text-xs font-medium tracking-wide text-muted-foreground">
                   Patient
                 </p>
-                <p className="mt-0.5 text-sm font-medium leading-snug text-foreground/75">
+                <p className="mt-0.5 text-sm font-medium leading-snug break-words [overflow-wrap:anywhere] text-foreground/75">
                   {request.patientName}
                 </p>
               </div>
             </div>
 
-            <dl className="grid gap-2.5 border-t border-border/70 px-4 py-3.5 text-sm">
+            <dl className="grid gap-3 border-t border-border/70 px-4 py-3.5 text-sm">
               {summaryRows.map((row) => (
-                <div key={row.label} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3">
+                <div
+                  key={row.label}
+                  className="grid grid-cols-1 gap-0.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-start sm:gap-3"
+                >
                   <dt className="text-muted-foreground">{row.label}</dt>
-                  <dd className="min-w-0 font-medium text-foreground/80">
+                  <dd className="min-w-0 font-medium break-words [overflow-wrap:anywhere] text-foreground/80">
                     {row.value}
                   </dd>
                 </div>
@@ -347,6 +351,7 @@ export function ApproveRequestDialog({
               </Field>
             </div>
           )}
+          </div>
         </div>
 
         <DialogFooter className="shrink-0 gap-2 border-t border-border bg-muted/10 px-6 py-4 sm:justify-end">
