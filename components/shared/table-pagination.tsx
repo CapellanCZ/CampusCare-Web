@@ -117,9 +117,11 @@ export type TablePaginationProps = {
   totalPages: number
   totalItems: number
   pageSize: number
+  pageSizeOptions?: readonly number[]
   itemLabel?: string
   loading?: boolean
   onPageChange: (nextPage: number) => void
+  onPageSizeChange?: (nextPageSize: number) => void
   className?: string
 }
 
@@ -128,9 +130,11 @@ export function TablePagination({
   totalPages,
   totalItems,
   pageSize,
+  pageSizeOptions,
   itemLabel = "record",
   loading = false,
   onPageChange,
+  onPageSizeChange,
   className,
 }: TablePaginationProps) {
   const safeTotalPages = Math.max(1, totalPages)
@@ -167,10 +171,21 @@ export function TablePagination({
         )}
       </p>
 
-      <nav
-        aria-label="Table pagination"
-        className="flex items-center justify-between gap-1 sm:justify-end"
-      >
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-3">
+        {pageSizeOptions && pageSizeOptions.length > 0 && onPageSizeChange ? (
+          <PageSizeSelect
+            value={pageSize}
+            options={pageSizeOptions}
+            disabled={loading}
+            onChange={onPageSizeChange}
+            className="h-8 w-[116px]"
+          />
+        ) : null}
+
+        <nav
+          aria-label="Table pagination"
+          className="flex items-center justify-between gap-1 sm:justify-end"
+        >
         <span className="text-xs text-muted-foreground tabular-nums sm:hidden">
           Page {safePage} of {safeTotalPages}
         </span>
@@ -255,6 +270,7 @@ export function TablePagination({
           </Button>
         </div>
       </nav>
+      </div>
     </div>
   )
 }
