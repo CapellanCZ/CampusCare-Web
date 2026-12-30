@@ -68,6 +68,14 @@ export const NURSE_REQUEST_TAB_STATUSES: AppointmentRequestStatus[] = [
   "cancelled",
 ]
 
+export type AppointmentRequestSort =
+  | "priority"
+  | "newest"
+  | "oldest"
+  | "preferred_asc"
+  | "preferred_desc"
+  | "name_asc"
+
 export type AppointmentRequestListParams = {
   query?: string
   page?: number
@@ -75,6 +83,7 @@ export type AppointmentRequestListParams = {
   status?: AppointmentRequestStatus | "all"
   /** When status is "all", restrict to these statuses (e.g. nurse tab excludes confirmed). */
   statuses?: AppointmentRequestStatus[]
+  sort?: AppointmentRequestSort
 }
 
 export type AppointmentRequestListResult = {

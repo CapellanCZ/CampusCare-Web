@@ -298,16 +298,32 @@ export function RequestsPage({
     return () => window.clearTimeout(timer)
   }, [query, debouncedQuery])
 
-  /** Soft pull from Supabase — never blanks the UI (local list stays source of truth). */
+  /** Soft pull from Supabase — fetches only the requested page from the DB. */
   const reconcileFromServer = useCallback(
-    async (options?: { query?: string; showSkeleton?: boolean }) => {
+    async (options?: {
+      query?: string
+      page?: number
+      status?: string
+      sort?: RequestSort
+      showSkeleton?: boolean
+      includeStats?: boolean
+    }) => {
       const nextQuery = options?.query ?? debouncedQuery
+      const nextPage = options?.page ?? page
+      const nextStatus = options?.status ?? status
+      const nextSort = options?.sort ?? sort
       const showSkeleton = Boolean(options?.showSkeleton)
+      const includeStats = options?.includeStats ?? true
+      const isDefaultPage =
+        !nextQuery.trim() &&
+        nextPage === 1 &&
+        nextStatus === "all" &&
+        nextSort === "priority"
 
       if (showSkeleton) setLoading(true)
       try {
-        // Default inbox: one cached bundle (list + stats + recently approved).
-        if (!nextQuery.trim()) {
+        // Default page 1 inbox: one cached bundle (page 1 list + stats + recently approved).
+        if (isDefaultPage && includeStats) {
           const bundle = await loadRequestsBundle(access.designation, {
             force: true,
           })
@@ -315,15 +331,33 @@ export function RequestsPage({
           return
         }
 
-        // Search: server-filter the queue; still refresh stats + recently approved.
+        const listPromise = fetchConsultationRequestsAction({
+          query: nextQuery,
+          status:
+            nextStatus === "all"
+              ? "all"
+              : (nextStatus as AppointmentRequestStatus),
+          statuses:
+            nextStatus === "all" && isNurse
+              ? NURSE_REQUEST_TAB_STATUSES
+              : undefined,
+          sort: nextSort,
+          page: nextPage,
+          pageSize: PAGE_SIZE,
+        })
+
+        if (!includeStats) {
+          const listResult = await listPromise
+          if (!listResult.ok) {
+            requestToasts.failed(listResult.error)
+            return
+          }
+          setList(listResult.data)
+          return
+        }
+
         const [listResult, statsResult, recentResult] = await Promise.all([
-          fetchConsultationRequestsAction({
-            query: nextQuery,
-            status: "all",
-            statuses: isNurse ? NURSE_REQUEST_TAB_STATUSES : undefined,
-            page: 1,
-            pageSize: 100,
-          }),
+          listPromise,
           fetchConsultationRequestStatsAction(),
           fetchRecentlyApprovedRequestsAction(RECENTLY_APPROVED_LIMIT),
         ])
@@ -344,7 +378,9 @@ export function RequestsPage({
         if (recentResult.ok) setRecentApproved(nextRecent)
         setList(listResult.data)
         setStats(statsResult.data)
-        persistLocal(listResult.data, statsResult.data, nextRecent)
+        if (isDefaultPage) {
+          persistLocal(listResult.data, statsResult.data, nextRecent)
+        }
       } catch {
         requestToasts.failed(
           "Unable to reach the database. Check your connection and try again."
@@ -359,7 +395,10 @@ export function RequestsPage({
       applyBundle,
       debouncedQuery,
       isNurse,
+      page,
       persistLocal,
+      sort,
+      status,
     ]
   )
 
@@ -367,10 +406,6 @@ export function RequestsPage({
     () => void reconcileFromServer(),
     400
   )
-
-  useEffect(() => {
-    setPage(1)
-  }, [status])
 
   useStaffRealtimeRefresh(
     `staff-requests-${access.designation}`,
@@ -407,37 +442,38 @@ export function RequestsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount hydrate only
   }, [access.designation, hydrateFromCache])
 
-  // Status filters are local-only. Search soft-reconciles without skeleton flash.
+  const prevRequestsScopeRef = useRef(`${debouncedQuery}|${status}|${sort}`)
+
+  // Fetch the requested page on-demand whenever page, status, sort, or search changes.
   useEffect(() => {
+    const scope = `${debouncedQuery}|${status}|${sort}`
     if (skipNextFetch.current) {
       skipNextFetch.current = false
-      if (!hydrateFromCache) void reconcileFromServer()
+      prevRequestsScopeRef.current = scope
+      if (!hydrateFromCache) void reconcileFromServer({ includeStats: false })
       return
     }
-    void reconcileFromServer({ query: debouncedQuery })
-  }, [debouncedQuery, hydrateFromCache, reconcileFromServer])
+    if (prevRequestsScopeRef.current !== scope) {
+      prevRequestsScopeRef.current = scope
+      if (page !== 1) {
+        setPage(1)
+        return
+      }
+    }
+    void reconcileFromServer({
+      query: debouncedQuery,
+      page,
+      status,
+      sort,
+      includeStats: false,
+    })
+  }, [debouncedQuery, hydrateFromCache, page, reconcileFromServer, sort, status])
 
-  const rows = useMemo(() => {
-    let items = isNurse
-      ? list.items.filter((item) => item.status !== "confirmed")
-      : list.items
-    if (status !== "all") {
-      items = items.filter((item) => item.status === status)
-    }
-    if (debouncedQuery.trim()) {
-      items = items.filter((item) =>
-        matchesRequestSearch(item, debouncedQuery)
-      )
-    }
-    return sortRequests(items, sort)
-  }, [debouncedQuery, isNurse, list.items, sort, status])
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const pageRows = list.items
+  const totalCount = list.total
+  const totalPages = Math.max(1, list.totalPages)
   const safePage = Math.min(page, totalPages)
-  const pageRows = rows.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  )
-  const listBusy = staleListBusy(loading, rows.length)
+  const listBusy = staleListBusy(loading, pageRows.length)
   const filterStatuses = isNurse
     ? NURSE_REQUEST_TAB_STATUSES
     : [...APPOINTMENT_REQUEST_STATUSES]
@@ -555,7 +591,7 @@ export function RequestsPage({
                     <div className="min-w-0">
                       <CardTitle className="text-base">Request queue</CardTitle>
                       <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                        {rows.length} request{rows.length === 1 ? "" : "s"}
+                        {totalCount} request{totalCount === 1 ? "" : "s"}
                         {statusCaption ? ` · ${statusCaption}` : ""}
                         {debouncedQuery.trim() ? " matching search" : ""}
                       </p>
@@ -640,7 +676,7 @@ export function RequestsPage({
                           <Skeleton key={index} className="h-12 w-full" />
                         ))}
                       </div>
-                    ) : rows.length === 0 ? (
+                    ) : pageRows.length === 0 ? (
                       <Empty className="border-0 py-14">
                         <EmptyHeader>
                           <EmptyMedia variant="icon">
@@ -678,7 +714,7 @@ export function RequestsPage({
                             />
                           ))}
                         </div>
-                        {rows.length > PAGE_SIZE ? (
+                        {totalCount > PAGE_SIZE || totalPages > 1 ? (
                           <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 sm:px-5">
                             <p
                               className="text-xs text-muted-foreground tabular-nums sm:text-sm"
@@ -687,8 +723,8 @@ export function RequestsPage({
                               Page {safePage} of {totalPages}
                               <span className="text-muted-foreground/80">
                                 {" "}
-                                · {rows.length} request
-                                {rows.length === 1 ? "" : "s"}
+                                · {totalCount} request
+                                {totalCount === 1 ? "" : "s"}
                               </span>
                             </p>
                             <div className="flex gap-2">

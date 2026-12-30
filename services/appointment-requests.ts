@@ -265,12 +265,12 @@ export async function getAppointmentRequests(
   const page = Math.max(1, params.page ?? 1)
   const pageSize = Math.min(100, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
   const status = params.status ?? "all"
+  const sort = params.sort ?? "priority"
   const queryText = params.query?.trim() ?? ""
 
   let request = supabase
     .from("appointments")
     .select(SELECT_WITH_JOINS, { count: "exact" })
-    .order("starts_at", { ascending: false })
 
   if (status !== "all") {
     request = request.eq("status", status)
@@ -314,28 +314,49 @@ export async function getAppointmentRequests(
     }
   }
 
+  // DB-level ordering matching user-selected sort (no full-table or 300-row over-fetch).
+  switch (sort) {
+    case "newest":
+      request = request.order("updated_at", { ascending: false })
+      break
+    case "oldest":
+      request = request.order("updated_at", { ascending: true })
+      break
+    case "preferred_asc":
+      request = request.order("starts_at", { ascending: true })
+      break
+    case "preferred_desc":
+      request = request.order("starts_at", { ascending: false })
+      break
+    case "name_asc":
+      request = request
+        .order("full_name", { referencedTable: "patients", ascending: true })
+        .order("starts_at", { ascending: true })
+      break
+    case "priority":
+    default:
+      request = request
+        .order("status", { ascending: true })
+        .order("starts_at", { ascending: true })
+      break
+  }
+
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
-  // When mixing statuses, fetch a bounded window then sort pending-first so
-  // page 1 is not dominated by recent non-pending starts_at rows.
-  const mixStatuses = status === "all"
-  const sortWindow = mixStatuses ? Math.min(500, Math.max(to + 1, pageSize * 3)) : to + 1
-  const { data, error, count } = await request.range(
-    mixStatuses ? 0 : from,
-    mixStatuses ? sortWindow - 1 : to
-  )
+  const { data, error, count } = await request.range(from, to)
   if (error) mapError(error)
 
-  const mapped = (data ?? []).map((row) =>
+  const total = count ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / pageSize) || 1)
+  const safePage = Math.min(page, totalPages)
+
+  if (safePage !== page) {
+    return getAppointmentRequests({ ...params, page: safePage, pageSize }, supabase)
+  }
+
+  const items = (data ?? []).map((row) =>
     mapRow(row as unknown as AppointmentRow)
   )
-  const sorted = mixStatuses
-    ? mapped.sort(compareAppointmentRequestsForList)
-    : mapped
-  const items = mixStatuses ? sorted.slice(from, from + pageSize) : sorted
-  const total = count ?? items.length
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const safePage = Math.min(page, totalPages)
 
   return {
     items,

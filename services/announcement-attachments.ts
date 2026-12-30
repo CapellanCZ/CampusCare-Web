@@ -153,27 +153,47 @@ export async function signAnnouncementAttachmentUrls(
 
   if (missingPaths.length > 0) {
     const supabase = await getClient(client)
+    const ttlMs = Math.min(
+      SIGNED_URL_CACHE_TTL_MS,
+      Math.max(60_000, Math.floor((expiresIn * 1000) / 2))
+    )
+    const expiresAt = Date.now() + ttlMs
+
     // Single batch Storage request instead of N separate createSignedUrl calls.
     const { data, error } = await supabase.storage
       .from(ANNOUNCEMENT_ATTACHMENTS_BUCKET)
       .createSignedUrls(missingPaths, expiresIn)
 
     if (!error && Array.isArray(data)) {
-      const ttlMs = Math.min(
-        SIGNED_URL_CACHE_TTL_MS,
-        Math.max(60_000, Math.floor((expiresIn * 1000) / 2))
-      )
-      const expiresAt = Date.now() + ttlMs
-      for (const entry of data) {
-        const path = entry.path
-        if (!path) continue
+      data.forEach((entry, index) => {
+        const rawPath = entry.path?.replace(/^\/+/, "")
+        const targetPath =
+          (rawPath && missingSet.has(rawPath) ? rawPath : null) ??
+          missingPaths[index]
+        if (!targetPath) return
         if (entry.signedUrl && !entry.error) {
-          signedUrlCache.set(path, { url: entry.signedUrl, expiresAt })
-          resolved.set(path, entry.signedUrl)
-        } else {
-          resolved.set(path, null)
+          signedUrlCache.set(targetPath, { url: entry.signedUrl, expiresAt })
+          resolved.set(targetPath, entry.signedUrl)
         }
-      }
+      })
+    }
+
+    // Fallback to individual signing for any path not resolved by the batch call.
+    const unresolved = missingPaths.filter((path) => !resolved.get(path))
+    if (unresolved.length > 0) {
+      await Promise.all(
+        unresolved.map(async (path) => {
+          const { data: single, error: singleError } = await supabase.storage
+            .from(ANNOUNCEMENT_ATTACHMENTS_BUCKET)
+            .createSignedUrl(path, expiresIn)
+          if (!singleError && single?.signedUrl) {
+            signedUrlCache.set(path, { url: single.signedUrl, expiresAt })
+            resolved.set(path, single.signedUrl)
+          } else {
+            resolved.set(path, null)
+          }
+        })
+      )
     }
   }
 

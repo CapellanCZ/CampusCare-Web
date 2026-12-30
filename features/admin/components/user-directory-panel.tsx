@@ -1,6 +1,6 @@
 "use client"
 
-import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react"
+import { useCallback, useDeferredValue, useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useConfirm } from "@/components/feedback/confirm-provider"
 import { appToast } from "@/lib/feedback/app-toast"
@@ -19,6 +19,7 @@ import {
 import {
   deleteStaffUser,
   getClinicStaffExportRows,
+  listStaffUsers,
   resendStaffInvite,
   setStaffUserActive,
   updateStaffUserRole,
@@ -31,6 +32,7 @@ import {
 import type {
   ManagedRole,
   ManagedStaffUser,
+  StaffDirectorySummary,
 } from "@/features/admin/types/user-management"
 import {
   DirectoryColumnHeader,
@@ -90,8 +92,13 @@ type UserDirectoryPanelProps = {
   directory: UserDirectory
   config: DirectoryConfig
   initialUsers: ManagedStaffUser[]
+  initialTotal?: number
+  initialTotalPages?: number
+  initialSummary?: StaffDirectorySummary
   loadError?: string
 }
+
+const PAGE_SIZE = 10
 
 type ManageResult =
   | { ok: true; message: string; warning?: string }
@@ -181,11 +188,30 @@ export function UserDirectoryPanel({
   directory,
   config,
   initialUsers,
+  initialTotal,
+  initialTotalPages,
+  initialSummary,
   loadError,
 }: UserDirectoryPanelProps) {
   const router = useRouter()
   const { confirmPreset } = useConfirm()
   const [users, setUsers] = useState(initialUsers)
+  const [total, setTotal] = useState(initialTotal ?? initialUsers.length)
+  const [totalPages, setTotalPages] = useState(initialTotalPages ?? 1)
+  const [page, setPage] = useState(1)
+  const [pageLoading, setPageLoading] = useState(false)
+  const [summary, setSummary] = useState(() => ({
+    total: initialSummary?.total ?? initialUsers.length,
+    active:
+      initialSummary?.active ??
+      initialUsers.filter((u) => u.status === "active").length,
+    invited:
+      initialSummary?.invited ??
+      initialUsers.filter((u) => u.status === "invited").length,
+    inactive:
+      initialSummary?.inactive ??
+      initialUsers.filter((u) => u.status === "inactive").length,
+  }))
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<StatusColumnFilter>("all")
   const [role, setRole] = useState<ManagedRole | "all">(
@@ -201,6 +227,8 @@ export function UserDirectoryPanel({
   const [editingUser, setEditingUser] = useState<ManagedStaffUser | null>(null)
   const [, startTransition] = useTransition()
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
+  const skipFirstFetch = useRef(true)
+  const requestSeqRef = useRef(0)
 
   const [exportPending, setExportPending] = useState(false)
 
@@ -255,8 +283,56 @@ export function UserDirectoryPanel({
     STAFF_REALTIME_TABLES.users
   )
 
+  const fetchServerPage = useCallback(
+    async (nextPage: number) => {
+      const seq = ++requestSeqRef.current
+      setPageLoading(true)
+      try {
+        const result = await listStaffUsers({
+          roles: [...config.roles],
+          query: deferredQuery,
+          status,
+          role,
+          page: nextPage,
+          pageSize: PAGE_SIZE,
+          sortBy: sortColumn,
+          sortDir: sortDirection === "desc" ? "desc" : "asc",
+        })
+        if (seq !== requestSeqRef.current) return
+        if (!result.ok) {
+          staffToasts.failed(result.error)
+          return
+        }
+        setUsers(result.users)
+        setTotal(result.total)
+        setPage(result.page)
+        setTotalPages(result.totalPages)
+        setSummary({
+          total: result.summary.total,
+          active: result.summary.active,
+          invited: result.summary.invited,
+          inactive: result.summary.inactive,
+        })
+        setSelectedIds(new Set())
+      } finally {
+        if (seq === requestSeqRef.current) setPageLoading(false)
+      }
+    },
+    [config.roles, deferredQuery, role, sortColumn, sortDirection, status]
+  )
+
   useEffect(() => {
     setUsers(initialUsers)
+    setTotal(initialTotal ?? initialUsers.length)
+    setTotalPages(initialTotalPages ?? 1)
+    if (initialSummary) {
+      setSummary({
+        total: initialSummary.total,
+        active: initialSummary.active,
+        invited: initialSummary.invited,
+        inactive: initialSummary.inactive,
+      })
+    }
     setSelectedIds((prev) => {
       const next = new Set<string>()
       for (const id of prev) {
@@ -264,7 +340,37 @@ export function UserDirectoryPanel({
       }
       return next
     })
-  }, [initialUsers])
+  }, [initialSummary, initialTotal, initialTotalPages, initialUsers])
+
+  const prevFilterScopeRef = useRef(
+    `${deferredQuery}|${role}|${status}|${sortColumn}|${sortDirection}`
+  )
+
+  // Fetch on-demand when page, search, filters, or sort change (no duplicate fetch when resetting to page 1).
+  useEffect(() => {
+    const scope = `${deferredQuery}|${role}|${status}|${sortColumn}|${sortDirection}`
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false
+      prevFilterScopeRef.current = scope
+      return
+    }
+    if (prevFilterScopeRef.current !== scope) {
+      prevFilterScopeRef.current = scope
+      if (page !== 1) {
+        setPage(1)
+        return
+      }
+    }
+    void fetchServerPage(page)
+  }, [
+    deferredQuery,
+    fetchServerPage,
+    page,
+    role,
+    sortColumn,
+    sortDirection,
+    status,
+  ])
 
   function setColumnSort(column: SortColumn, direction: ColumnSortDirection) {
     setSortColumn(column)
@@ -275,48 +381,7 @@ export function UserDirectoryPanel({
     return sortColumn === column ? sortDirection : false
   }
 
-  const visibleUsers = useMemo(() => {
-    const filtered = users.filter((user) => {
-      if (role !== "all" && user.role !== role) return false
-      if (status !== "all" && user.status !== status) return false
-      if (!deferredQuery) return true
-      return `${user.fullName} ${user.email} ${user.employeeId ?? ""} ${user.licenseNumber ?? ""} ${user.role}`
-        .toLowerCase()
-        .includes(deferredQuery)
-    })
-
-    const direction = sortDirection === "desc" ? -1 : 1
-    return [...filtered].sort((a, b) => {
-      let compare = 0
-      if (sortColumn === "user") {
-        compare = a.fullName.localeCompare(b.fullName)
-      } else if (sortColumn === "role") {
-        compare = a.role.localeCompare(b.role)
-      } else if (sortColumn === "status") {
-        compare = statusRank(a) - statusRank(b)
-      } else {
-        const aTime = a.lastSignInAt ? Date.parse(a.lastSignInAt) : 0
-        const bTime = b.lastSignInAt ? Date.parse(b.lastSignInAt) : 0
-        compare = aTime - bTime
-      }
-      if (compare === 0) {
-        compare = a.fullName.localeCompare(b.fullName)
-      }
-      return compare * direction
-    })
-  }, [users, role, status, deferredQuery, sortColumn, sortDirection])
-
-  const summary = useMemo(() => {
-    const active = users.filter((user) => user.status === "active").length
-    const invited = users.filter((user) => user.status === "invited").length
-    const inactive = users.filter((user) => user.status === "inactive").length
-    return {
-      total: users.length,
-      active,
-      invited,
-      inactive,
-    }
-  }, [users])
+  const visibleUsers = users
 
   const visibleIds = visibleUsers.map((user) => user.id)
   const selectedVisibleCount = visibleIds.filter((id) =>
@@ -328,7 +393,18 @@ export function UserDirectoryPanel({
     selectedVisibleCount > 0 && !allVisibleSelected
 
   function syncFromServer() {
-    router.refresh()
+    if (
+      page === 1 &&
+      !deferredQuery &&
+      role === (directory === "admins" ? "admin" : "all") &&
+      status === "all" &&
+      sortColumn === "user" &&
+      sortDirection === "asc"
+    ) {
+      router.refresh()
+    } else {
+      void fetchServerPage(page)
+    }
   }
 
   function toggleRow(userId: string, checked: boolean) {
@@ -964,6 +1040,40 @@ export function UserDirectoryPanel({
               ) : null}
             </TableBody>
           </Table>
+          {total > PAGE_SIZE || totalPages > 1 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 sm:px-5">
+              <p
+                className="text-xs text-muted-foreground tabular-nums sm:text-sm"
+                role="status"
+              >
+                Page {page} of {totalPages}
+                <span className="text-muted-foreground/80">
+                  {" "}
+                  · {total} account{total === 1 ? "" : "s"}
+                </span>
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1 || pageLoading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages || pageLoading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

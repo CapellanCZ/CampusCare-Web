@@ -52,10 +52,16 @@ export type StaffDirectorySummary = {
   dentists: number
 }
 
+export type StaffSortColumn = "user" | "role" | "status" | "lastSignIn"
+
 export type ListStaffUsersResult =
   | {
       ok: true
       users: ManagedStaffUser[]
+      total: number
+      page: number
+      pageSize: number
+      totalPages: number
       summary: StaffDirectorySummary
       filters: {
         query: string
@@ -75,6 +81,10 @@ export type ListStaffUsersInput = {
   role?: ManagedRole | "all"
   /** When set, only these roles are included in the directory query. */
   roles?: ManagedRole[]
+  page?: number
+  pageSize?: number
+  sortBy?: StaffSortColumn
+  sortDir?: "asc" | "desc"
 }
 
 export type CreateStaffUserInput = {

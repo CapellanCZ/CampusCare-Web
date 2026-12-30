@@ -46,6 +46,8 @@ import { cn } from "@/lib/utils"
 
 /** Backup reconcile if Realtime drops — keep short so lag stays bounded. */
 const BACKUP_POLL_MS = 60_000
+/** Minimum gap before Realtime CHANNEL_ERROR / TIMED_OUT triggers a refetch. */
+const REALTIME_RETRY_COOLDOWN_MS = 30_000
 
 const CLEAR_DOT_MS = 280
 const CLEAR_STAGGER_MS = 55
@@ -98,6 +100,8 @@ function HeaderNotificationsInbox() {
   const clearTimerRef = useRef<number | null>(null)
   const knownIdsRef = useRef<Set<string> | null>(null)
   const realtimeSubscribedRef = useRef(false)
+  const loadingRef = useRef(false)
+  const lastLoadedAtRef = useRef(getSessionNotifications() != null ? Date.now() : 0)
   const itemsRef = useRef(items)
   itemsRef.current = items
 
@@ -130,7 +134,11 @@ function HeaderNotificationsInbox() {
 
   const load = useCallback(
     (options?: { refreshPrefs?: boolean; urgent?: boolean }) => {
+      if (loadingRef.current) return
+
       const run = async () => {
+        loadingRef.current = true
+        lastLoadedAtRef.current = Date.now()
         const needPrefs =
           Boolean(options?.refreshPrefs) || getSessionNotifyPrefs() == null
 
@@ -175,6 +183,8 @@ function HeaderNotificationsInbox() {
               preferences
             )
           )
+        } finally {
+          loadingRef.current = false
         }
       }
 
@@ -262,8 +272,11 @@ function HeaderNotificationsInbox() {
           realtimeSubscribedRef.current = false
           if (status !== "CLOSED") {
             console.warn("[realtime] staff-notifications", status, err ?? "")
-            // Channel unhealthy — pull fresh inbox urgently.
-            load({ urgent: true })
+            // Avoid retry POST storms (@2s/@8s) right after mount; let the 60s
+            // disconnected backup poll handle reconciliation within cooldown.
+            if (Date.now() - lastLoadedAtRef.current >= REALTIME_RETRY_COOLDOWN_MS) {
+              load({ urgent: true })
+            }
           }
         }
       })
@@ -275,7 +288,9 @@ function HeaderNotificationsInbox() {
   }, [userId, designation, applyInbox, load])
 
   useEffect(() => {
-    load({ urgent: true })
+    if (getSessionNotifications() == null) {
+      load({ urgent: true })
+    }
     // Backup poll only when Realtime is not subscribed — avoid redundant 60s fetches.
     const id = window.setInterval(() => {
       if (!realtimeSubscribedRef.current) {

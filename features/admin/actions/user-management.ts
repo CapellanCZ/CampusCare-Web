@@ -397,24 +397,17 @@ export async function listStaffUsers(
   }
   const adminClient = adminClientResult.client
 
-  const { data: profileRows, error: profileError } = await adminClient
-    .from("users")
-    .select(
-      "id, full_name, email, primary_role, is_active, invite_pending, employee_id, license_number"
-    )
-    .in("primary_role", scopedRoles)
-
-  if (profileError) {
-    return {
-      ok: false,
-      error: `Could not load user directory. ${profileError.message}`,
-    }
-  }
-
-  let rows = (profileRows ?? []) as StaffProfileRow[]
   const listingAdmins = scopedRoles.length === 1 && scopedRoles[0] === "admin"
+  const paginated = input.page != null || input.pageSize != null
+  const page = Math.max(1, input.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, input.pageSize ?? 10))
+  const sortBy = input.sortBy ?? "user"
+  const sortDir = input.sortDir ?? "asc"
 
-  // Staff directory = clinic_members only. Admin directory = admin_accounts only.
+  // Step 1: Resolve allowed member IDs for this directory (admin_accounts vs clinic_members).
+  let allowedIds: string[] = []
+  const membershipSet = new Set<string>()
+
   if (listingAdmins) {
     const { data: adminRows, error: adminError } = await adminClient
       .from("admin_accounts")
@@ -427,14 +420,18 @@ export async function listStaffUsers(
       }
     }
 
-    const adminIds = new Set(
-      (adminRows ?? []).map((row) => row.user_id as string)
-    )
-    rows = rows.filter((row) => adminIds.has(row.id))
+    allowedIds = [
+      ...new Set(
+        (adminRows ?? [])
+          .map((row) => row.user_id as string | null)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ]
+    for (const id of allowedIds) membershipSet.add(id)
   } else {
     const { data: memberRows, error: memberError } = await adminClient
       .from("clinic_members")
-      .select("user_id, member_role")
+      .select("user_id, member_role, is_active")
       .in("member_role", scopedRoles)
 
     if (memberError) {
@@ -444,95 +441,200 @@ export async function listStaffUsers(
       }
     }
 
-    const memberIds = new Set(
-      (memberRows ?? []).map((row) => row.user_id as string)
+    const seen = new Set<string>()
+    for (const row of memberRows ?? []) {
+      const id = row.user_id as string | null
+      if (!id) continue
+      seen.add(id)
+      if (row.is_active) membershipSet.add(id)
+    }
+    allowedIds = [...seen]
+  }
+
+  if (allowedIds.length === 0) {
+    return {
+      ok: true,
+      users: [],
+      total: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      summary: summarize([]),
+      filters: { query: input.query?.trim() ?? "", status, role },
+    }
+  }
+
+  // Step 2: Build SQL-filtered, DB-paginated query on `users` + lightweight summary projection in parallel.
+  const effectiveRoles = role !== "all" ? [role] : scopedRoles
+  let pageQuery = adminClient
+    .from("users")
+    .select(
+      "id, full_name, email, primary_role, is_active, invite_pending, employee_id, license_number",
+      { count: "exact" }
     )
-    rows = rows.filter(
-      (row) => memberIds.has(row.id) && row.primary_role !== "admin"
-    )
+    .in("id", allowedIds)
+    .in("primary_role", effectiveRoles)
+
+  if (!listingAdmins) {
+    pageQuery = pageQuery.neq("primary_role", "admin")
   }
 
-  const userIds = rows.map((row) => row.id)
-
-  const membershipSet = new Set<string>()
-  if (listingAdmins) {
-    for (const id of userIds) membershipSet.add(id)
-  } else if (userIds.length > 0) {
-    const { data: membershipRows, error: membershipError } = await adminClient
-      .from("clinic_members")
-      .select("user_id")
-      .in("user_id", userIds)
-      .eq("is_active", true)
-
-    if (membershipError) {
-      return {
-        ok: false,
-        error: `Could not load clinic membership status. ${membershipError.message}`,
-      }
-    }
-
-    for (const row of membershipRows ?? []) {
-      if (row.user_id) membershipSet.add(row.user_id)
-    }
+  if (status === "inactive") {
+    pageQuery = pageQuery.eq("is_active", false)
+  } else if (status === "invited") {
+    pageQuery = pageQuery.eq("is_active", true).eq("invite_pending", true)
+  } else if (status === "active") {
+    pageQuery = pageQuery.eq("is_active", true).eq("invite_pending", false)
   }
 
-  const lastSignInById = new Map<string, string | null>()
-  if (userIds.length > 0) {
-    const { data: authData, error: authError } =
-      await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 })
-
-    if (authError) {
-      return {
-        ok: false,
-        error: `Could not load invite status. ${authError.message}`,
-      }
-    }
-
-    for (const authUser of authData.users) {
-      lastSignInById.set(authUser.id, authUser.last_sign_in_at ?? null)
-    }
-  }
-
-  const users = rows
-    .map((row) => {
-      const lastSignInAt = lastSignInById.get(row.id) ?? null
-      const invitePending = row.invite_pending === true
-      const accountStatus = resolveAccountStatus(
-        row.is_active,
-        lastSignInAt,
-        invitePending
+  if (query) {
+    const escaped = query.replace(/[%,()]/g, " ").trim()
+    if (escaped) {
+      const pattern = `%${escaped}%`
+      pageQuery = pageQuery.or(
+        [
+          `full_name.ilike.${pattern}`,
+          `email.ilike.${pattern}`,
+          `employee_id.ilike.${pattern}`,
+          `license_number.ilike.${pattern}`,
+          `primary_role.ilike.${pattern}`,
+        ].join(",")
       )
-      return {
-        id: row.id,
-        fullName: deriveDisplayName(row),
-        email: row.email,
-        employeeId: normalizeEmployeeId(row.employee_id),
-        licenseNumber: normalizeLicenseNumber(row.license_number),
-        role: row.primary_role,
-        isActive: row.is_active,
-        invitePending: accountStatus === "invited",
-        hasClinicMembership: membershipSet.has(row.id),
-        lastSignInAt,
-        status: accountStatus,
-      } satisfies ManagedStaffUser
-    })
-    .filter((user) => {
-      if (role !== "all" && user.role !== role) return false
-      if (status === "active" && user.status !== "active") return false
-      if (status === "invited" && user.status !== "invited") return false
-      if (status === "inactive" && user.status !== "inactive") return false
-      if (!query) return true
+    }
+  }
 
-      const target =
-        `${user.fullName} ${user.email} ${user.employeeId ?? ""} ${user.licenseNumber ?? ""} ${user.role}`.toLowerCase()
-      return target.includes(query)
+  const ascending = sortDir !== "desc"
+  if (sortBy === "role") {
+    pageQuery = pageQuery
+      .order("primary_role", { ascending })
+      .order("full_name", { ascending: true, nullsFirst: false })
+  } else if (sortBy === "status") {
+    pageQuery = pageQuery
+      .order("is_active", { ascending: !ascending })
+      .order("invite_pending", { ascending })
+      .order("full_name", { ascending: true, nullsFirst: false })
+  } else {
+    pageQuery = pageQuery
+      .order("full_name", { ascending, nullsFirst: false })
+      .order("email", { ascending })
+  }
+
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+  const pagedRequest = paginated ? pageQuery.range(from, to) : pageQuery
+
+  let summaryQuery = adminClient
+    .from("users")
+    .select("primary_role, is_active, invite_pending")
+    .in("id", allowedIds)
+    .in("primary_role", scopedRoles)
+  if (!listingAdmins) {
+    summaryQuery = summaryQuery.neq("primary_role", "admin")
+  }
+
+  const [pageResult, summaryResult] = await Promise.all([
+    pagedRequest,
+    summaryQuery,
+  ])
+
+  if (pageResult.error) {
+    return {
+      ok: false,
+      error: `Could not load user directory. ${pageResult.error.message}`,
+    }
+  }
+
+  const rows = (pageResult.data ?? []) as StaffProfileRow[]
+  const total = pageResult.count ?? rows.length
+  const totalPages = paginated
+    ? Math.max(1, Math.ceil(total / pageSize) || 1)
+    : 1
+  const safePage = paginated ? Math.min(page, totalPages) : 1
+
+  if (paginated && safePage !== page) {
+    return listStaffUsers({ ...input, page: safePage, pageSize })
+  }
+
+  // Step 3: Fetch auth last_sign_in_at only for the current page's user IDs.
+  const lastSignInById = new Map<string, string | null>()
+  if (rows.length > 0) {
+    const authEntries = await Promise.all(
+      rows.map(async (row) => {
+        const { data } = await adminClient.auth.admin.getUserById(row.id)
+        return [row.id, data?.user?.last_sign_in_at ?? null] as const
+      })
+    )
+    for (const [id, lastSignIn] of authEntries) {
+      lastSignInById.set(id, lastSignIn)
+    }
+  }
+
+  const users: ManagedStaffUser[] = rows.map((row) => {
+    const lastSignInAt = lastSignInById.get(row.id) ?? null
+    const invitePending = row.invite_pending === true
+    const accountStatus = resolveAccountStatus(
+      row.is_active,
+      lastSignInAt,
+      invitePending
+    )
+    return {
+      id: row.id,
+      fullName: deriveDisplayName(row),
+      email: row.email,
+      employeeId: normalizeEmployeeId(row.employee_id),
+      licenseNumber: normalizeLicenseNumber(row.license_number),
+      role: row.primary_role,
+      isActive: row.is_active,
+      invitePending: accountStatus === "invited",
+      hasClinicMembership: membershipSet.has(row.id),
+      lastSignInAt,
+      status: accountStatus,
+    }
+  })
+
+  if (sortBy === "lastSignIn") {
+    const direction = ascending ? 1 : -1
+    users.sort((a, b) => {
+      const aTime = a.lastSignInAt ? Date.parse(a.lastSignInAt) : 0
+      const bTime = b.lastSignInAt ? Date.parse(b.lastSignInAt) : 0
+      if (aTime !== bTime) return (aTime - bTime) * direction
+      return a.fullName.localeCompare(b.fullName)
     })
-    .sort((a, b) => a.fullName.localeCompare(b.fullName))
+  }
+
+  const summaryRows = (summaryResult.data ?? []) as Array<{
+    primary_role: ManagedRole
+    is_active: boolean
+    invite_pending: boolean
+  }>
+  const summary: StaffDirectorySummary = {
+    total: summaryRows.length,
+    active: 0,
+    invited: 0,
+    inactive: 0,
+    admins: 0,
+    nurses: 0,
+    physicians: 0,
+    dentists: 0,
+  }
+  for (const s of summaryRows) {
+    if (!s.is_active) summary.inactive += 1
+    else if (s.invite_pending) summary.invited += 1
+    else summary.active += 1
+    if (s.primary_role === "admin") summary.admins += 1
+    else if (s.primary_role === "nurse") summary.nurses += 1
+    else if (s.primary_role === "physician") summary.physicians += 1
+    else if (s.primary_role === "dentist") summary.dentists += 1
+  }
 
   return {
     ok: true,
     users,
-    summary: summarize(users),
+    total,
+    page: safePage,
+    pageSize: paginated ? pageSize : Math.max(1, total),
+    totalPages,
+    summary,
     filters: { query: input.query?.trim() ?? "", status, role },
   }
 }

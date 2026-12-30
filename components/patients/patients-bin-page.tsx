@@ -213,11 +213,6 @@ export function PatientsBinPage({
         setList(cached)
         setPage(cached.page)
         setLoading(false)
-        pageCache.prefetchAdjacent(
-          cached.page,
-          cached.totalPages,
-          fetchListPage
-        )
         return
       }
 
@@ -229,7 +224,6 @@ export function PatientsBinPage({
         if (!mountedRef.current || !data) return
         setList(data)
         setPage(data.page)
-        pageCache.prefetchAdjacent(data.page, data.totalPages, fetchListPage)
       } catch {
         if (!mountedRef.current) return
         patientToasts.failed(
@@ -247,11 +241,6 @@ export function PatientsBinPage({
       skipNextFetch.current = false
       pageCache.setScope(queryScope)
       pageCache.put(initialList)
-      pageCache.prefetchAdjacent(
-        initialList.page,
-        initialList.totalPages,
-        fetchListPage
-      )
       selectionQueryScopeRef.current = queryScope
       return
     }

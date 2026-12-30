@@ -1,6 +1,6 @@
 "use client"
 
-import { useTransition } from "react"
+import { useRef, useTransition } from "react"
 import { IconDownload } from "@tabler/icons-react"
 
 import { downloadExcelWorkbook } from "@/features/admin/lib/excel"
@@ -22,36 +22,44 @@ export function PatientExportButton({
   toolbar = false,
 }: PatientExportButtonProps) {
   const [pending, startTransition] = useTransition()
+  const exportingRef = useRef(false)
 
   function onExport() {
+    if (exportingRef.current) return
+    exportingRef.current = true
+
     startTransition(async () => {
-      const result = await exportPatientRecordsAction({
-        query,
-        patientType,
-      })
-
-      if (!result.ok) {
-        patientToasts.failed(result.error)
-        return
-      }
-
-      if (result.data.patientCount === 0 || result.data.sheets.length === 0) {
-        appToast.warning({
-          title: "Nothing to export",
-          description: "No patient records match the current filters.",
+      try {
+        const result = await exportPatientRecordsAction({
+          query,
+          patientType,
         })
-        return
+
+        if (!result.ok) {
+          patientToasts.failed(result.error)
+          return
+        }
+
+        if (result.data.patientCount === 0 || result.data.sheets.length === 0) {
+          appToast.warning({
+            title: "Nothing to export",
+            description: "No patient records match the current filters.",
+          })
+          return
+        }
+
+        await downloadExcelWorkbook(result.data.filename, result.data.sheets)
+
+        const sheetCount = result.data.sheets.length
+        appToast.success({
+          title: "Export ready",
+          description: `Downloaded ${result.data.patientCount} patient record${
+            result.data.patientCount === 1 ? "" : "s"
+          } across ${sheetCount} sheet${sheetCount === 1 ? "" : "s"}.`,
+        })
+      } finally {
+        exportingRef.current = false
       }
-
-      await downloadExcelWorkbook(result.data.filename, result.data.sheets)
-
-      const sheetCount = result.data.sheets.length
-      appToast.success({
-        title: "Export ready",
-        description: `Downloaded ${result.data.patientCount} patient record${
-          result.data.patientCount === 1 ? "" : "s"
-        } across ${sheetCount} sheet${sheetCount === 1 ? "" : "s"}.`,
-      })
     })
   }
 

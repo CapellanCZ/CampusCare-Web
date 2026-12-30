@@ -396,11 +396,6 @@ export function PatientsPage({
         setList(cached)
         setPage(cached.page)
         setLoading(false)
-        pageCache.prefetchAdjacent(
-          cached.page,
-          cached.totalPages,
-          fetchListPage
-        )
         if (options.includeStats) void refreshStats()
         return
       }
@@ -418,7 +413,6 @@ export function PatientsPage({
         if (!data) return
         setList(data)
         setPage(data.page)
-        pageCache.prefetchAdjacent(data.page, data.totalPages, fetchListPage)
         // Persist default first-page roster for instant revisits.
         if (
           hydrateFromCache &&
@@ -511,7 +505,6 @@ export function PatientsPage({
       if (seed.items.length > 0 || sessionCachedRef.current) {
         pageCache.setScope(queryScope)
         pageCache.put(seed)
-        pageCache.prefetchAdjacent(seed.page, seed.totalPages, fetchListPage)
       }
       selectionQueryScopeRef.current = queryScope
       return

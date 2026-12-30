@@ -277,27 +277,24 @@ export async function getConsultations(
       .order("id", { ascending: true })
   }
 
-  // Chronological log: newest consultation_date first (simple range pagination).
-  const { count, error: countError } = await applyFilters(
-    supabase
-      .from("consultations")
-      .select("id", { count: "exact", head: true }),
+  // Chronological log: newest consultation_date first (single DB range query with exact count).
+  const statusFilter =
     params.status && params.status !== "all" ? params.status : "all"
-  )
-  if (countError) mapError(countError)
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+
+  const { data, error, count } = await applyListOrder(
+    buildFilteredQuery(statusFilter)
+  ).range(from, to)
+  if (error) mapError(error)
 
   const total = count ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize) || 1)
   const safePage = Math.min(page, totalPages)
-  const from = (safePage - 1) * pageSize
-  const to = from + pageSize - 1
 
-  const { data, error } = await applyListOrder(
-    buildFilteredQuery(
-      params.status && params.status !== "all" ? params.status : "all"
-    )
-  ).range(from, to)
-  if (error) mapError(error)
+  if (safePage !== page) {
+    return getConsultations({ ...params, page: safePage, pageSize }, supabase)
+  }
 
   let items = mapConsultationsFromJson((data ?? []) as ConsultationJson[])
   items = sortConsultationsForList(items)
