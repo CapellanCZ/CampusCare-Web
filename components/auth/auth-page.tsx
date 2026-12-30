@@ -19,6 +19,7 @@ import {
 } from "@/lib/auth/auth-api"
 import { asErrorMessage } from "@/lib/auth/errors"
 import { isValidEmail, sanitizeOtpInput } from "@/lib/auth/email"
+import { markPostLoginWelcomePending } from "@/lib/auth/post-login-welcome"
 import { markSessionStarted } from "@/lib/auth/session-timeout"
 import { siteRoutes } from "@/lib/site/routes"
 
@@ -156,6 +157,7 @@ export function AuthPage() {
       }
 
       markSessionStarted(window.sessionStorage, Date.now())
+      markPostLoginWelcomePending(window.sessionStorage)
       window.location.replace("/auth/continue")
     } catch {
       setOtpError("Could not verify that code.")

@@ -1,13 +1,26 @@
 "use client"
 
-import { useMemo, type ComponentType } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+} from "react"
 import {
   IconDental,
   IconHeartbeat,
   IconStethoscope,
 } from "@tabler/icons-react"
 
+import {
+  consumePostLoginWelcome,
+  isPostLoginWelcomePending,
+} from "@/lib/auth/post-login-welcome"
 import { cn } from "@/lib/utils"
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 type WelcomeRole = "nurse" | "physician" | "dentist"
 
@@ -63,7 +76,8 @@ function pickEncouragement(seed: string, lines: readonly string[]) {
 }
 
 /**
- * Full-viewport blur while staff Supabase data hydrates after login / cold load.
+ * Full-viewport blur while initial staff data hydrates right after login.
+ * Never re-triggers on subsequent module switches, cache expirations, or refreshes.
  */
 export function StaffWelcomeLoader({
   open,
@@ -76,6 +90,19 @@ export function StaffWelcomeLoader({
   role: WelcomeRole
   className?: string
 }) {
+  const [allowed, setAllowed] = useState(false)
+
+  useIsomorphicLayoutEffect(() => {
+    if (!open) {
+      consumePostLoginWelcome()
+      setAllowed(false)
+      return
+    }
+    if (isPostLoginWelcomePending()) {
+      setAllowed(true)
+    }
+  }, [open])
+
   const firstName = staffName?.trim().split(/\s+/).filter(Boolean)[0] ?? null
   const copy = COPY[role]
   const Icon = copy.Icon
@@ -84,7 +111,7 @@ export function StaffWelcomeLoader({
     [copy.encouragements, firstName, role]
   )
 
-  if (!open) return null
+  if (!open || !allowed) return null
 
   return (
     <div

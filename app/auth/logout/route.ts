@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { POST_LOGIN_WELCOME_COOKIE } from "@/lib/auth/post-login-welcome"
 import { clearDutyOnLogout } from "@/lib/availability/duty-queries"
 import { createClient } from "@/lib/supabase/server"
 
@@ -32,6 +33,11 @@ export async function GET(request: Request) {
   }
 
   const response = NextResponse.redirect(loginUrl)
+  response.cookies.set(POST_LOGIN_WELCOME_COOKIE, "", {
+    path: "/",
+    maxAge: 0,
+    sameSite: "lax",
+  })
   // Prevent Back from restoring a logged-in staff page from browser cache.
   response.headers.set(
     "Cache-Control",

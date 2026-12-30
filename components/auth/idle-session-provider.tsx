@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { IdleSessionWarning } from "@/components/auth/idle-session-warning"
 import { SessionLockOverlay } from "@/components/auth/session-lock-overlay"
+import { consumePostLoginWelcome } from "@/lib/auth/post-login-welcome"
 import { allowNextUnload } from "@/lib/auth/session-unload"
 import { resetActiveThemeStorage } from "@/lib/theme/staff-theme-storage"
 import { cn } from "@/lib/utils"
@@ -43,6 +44,7 @@ export function IdleSessionProvider({
     if (loggingOutRef.current) return
     loggingOutRef.current = true
     clearSessionStartedAt(window.sessionStorage)
+    consumePostLoginWelcome(window.sessionStorage)
     allowNextUnload()
     resetActiveThemeStorage("light")
     // Route clears the session server-side; force flag path is the logout route.

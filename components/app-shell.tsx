@@ -1,5 +1,9 @@
 "use client"
 
+import { useEffect, useRef } from "react"
+import { usePathname } from "next/navigation"
+
+import { consumePostLoginWelcome } from "@/lib/auth/post-login-welcome"
 import { cn } from "@/lib/utils"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppHeader } from "@/components/app-header"
@@ -29,10 +33,18 @@ function ShellBody({
   children: React.ReactNode
   isAdmin: boolean
 }) {
+  const pathname = usePathname()
+  const initialPathnameRef = useRef(pathname)
   const breakMode = useOptionalBreakMode()
   const navPending = useOptionalNavPending()
   const locked = Boolean(breakMode?.active)
   const navigating = Boolean(navPending?.isPending)
+
+  useEffect(() => {
+    if (pathname !== initialPathnameRef.current) {
+      consumePostLoginWelcome()
+    }
+  }, [pathname])
 
   return (
     <SidebarProvider className="[--app-wrapper-max-width:100rem]">

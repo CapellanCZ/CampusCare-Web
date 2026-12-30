@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { clearInvitePendingAfterSignIn } from "@/lib/auth/clear-invite-pending"
 import { hasCampusAccess } from "@/lib/auth/campus-access"
 import { homePathForDesignation } from "@/lib/auth/home-path"
+import { POST_LOGIN_WELCOME_COOKIE } from "@/lib/auth/post-login-welcome"
 import {
   hasApprovedClinicAccess,
   resolveClinicRole,
@@ -64,5 +65,11 @@ export async function GET(request: Request) {
       ? nextParam
       : home
 
-  return NextResponse.redirect(`${origin}${next}`)
+  const response = NextResponse.redirect(`${origin}${next}`)
+  response.cookies.set(POST_LOGIN_WELCOME_COOKIE, "1", {
+    path: "/",
+    maxAge: 60,
+    sameSite: "lax",
+  })
+  return response
 }
