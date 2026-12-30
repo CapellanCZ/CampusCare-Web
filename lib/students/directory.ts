@@ -220,6 +220,12 @@ function manilaMonthBounds(date = new Date()) {
   return { start, end }
 }
 
+const EDITOR_NAME_CACHE_TTL_MS = 5 * 60 * 1000
+const editorNameCache = new Map<
+  string,
+  { name: string | null; savedAt: number }
+>()
+
 async function attachEditorNames(
   records: PatientRecord[],
   client: SupabaseClient
@@ -233,10 +239,35 @@ async function attachEditorNames(
   ]
   if (ids.length === 0) return records
 
-  const { data } = await client.from("users").select("id, full_name").in("id", ids)
-  const names = new Map(
-    (data ?? []).map((row) => [row.id as string, (row.full_name as string) || null])
-  )
+  const now = Date.now()
+  const names = new Map<string, string | null>()
+  const missing: string[] = []
+
+  for (const id of ids) {
+    const cached = editorNameCache.get(id)
+    if (cached && now - cached.savedAt < EDITOR_NAME_CACHE_TTL_MS) {
+      names.set(id, cached.name)
+    } else {
+      missing.push(id)
+    }
+  }
+
+  if (missing.length > 0) {
+    const { data } = await client
+      .from("users")
+      .select("id, full_name")
+      .in("id", missing)
+    const fetchedAt = Date.now()
+    for (const id of missing) {
+      editorNameCache.set(id, { name: null, savedAt: fetchedAt })
+    }
+    for (const row of data ?? []) {
+      const id = row.id as string
+      const fullName = (row.full_name as string) || null
+      names.set(id, fullName)
+      editorNameCache.set(id, { name: fullName, savedAt: fetchedAt })
+    }
+  }
 
   return records.map((record) => ({
     ...record,
@@ -545,6 +576,70 @@ export async function getDirectoryPatientRecordStats(
     flaggedAllergies: allergiesResult.count ?? 0,
     documents: documentsResult.count ?? 0,
   }
+}
+
+/**
+ * Single-pass patient directory + stats loader for page 1 cold loads.
+ * When all active records fit on page 1 (low-data clinics), derives patient
+ * stats directly from the fetched rows instead of issuing 3 extra COUNT queries.
+ */
+export async function loadDirectoryPatientsBundle(
+  pageSize = DEFAULT_PAGE_SIZE,
+  client?: SupabaseClient
+): Promise<{
+  list: PatientRecordListResult
+  stats: PatientRecordStats
+}> {
+  const supabase = client ?? (await createClient())
+  const [list, documentsResult] = await Promise.all([
+    listDirectoryPatientRecords(
+      {
+        query: "",
+        page: 1,
+        pageSize,
+        patientType: "all",
+        sortBy: "patient",
+        sortDir: "asc",
+      },
+      supabase
+    ),
+    supabase
+      .from("medical_certificates")
+      .select("id", { count: "exact", head: true }),
+  ])
+
+  if (documentsResult.error) {
+    throw new PatientRecordServiceError(
+      "database",
+      documentsResult.error.message || "Could not load document stats."
+    )
+  }
+
+  if (list.total <= list.items.length) {
+    const { start, end } = manilaMonthBounds()
+    let visitedThisMonth = 0
+    let flaggedAllergies = 0
+    for (const item of list.items) {
+      if (item.lastVisit && item.lastVisit >= start && item.lastVisit < end) {
+        visitedThisMonth += 1
+      }
+      if (item.allergies && item.allergies.trim().length > 0) {
+        flaggedAllergies += 1
+      }
+    }
+    return {
+      list,
+      stats: {
+        patientsOnFile: list.total,
+        visitedThisMonth,
+        flaggedAllergies,
+        documents: documentsResult.count ?? 0,
+      },
+    }
+  }
+
+  const stats = await getDirectoryPatientRecordStats(supabase)
+  return { list, stats }
 }
 
 /** Options for pickers — from imported patient_records only. */

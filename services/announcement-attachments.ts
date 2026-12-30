@@ -18,6 +18,20 @@ import {
 
 export const ANNOUNCEMENT_ATTACHMENTS_BUCKET = "announcement-attachments"
 
+/** Cache signed attachment URLs for 30 min (half of the 60 min expiresIn). */
+const SIGNED_URL_CACHE_TTL_MS = 30 * 60 * 1000
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>()
+
+function getCachedSignedUrl(filePath: string): string | null {
+  const hit = signedUrlCache.get(filePath)
+  if (!hit) return null
+  if (Date.now() >= hit.expiresAt) {
+    signedUrlCache.delete(filePath)
+    return null
+  }
+  return hit.url
+}
+
 type AttachmentRow = {
   id: string
   announcement_id: string
@@ -122,19 +136,51 @@ export async function signAnnouncementAttachmentUrls(
   expiresIn = 60 * 60
 ): Promise<AnnouncementAttachment[]> {
   if (attachments.length === 0) return attachments
-  const supabase = await getClient(client)
 
-  return Promise.all(
-    attachments.map(async (attachment) => {
-      const { data, error } = await supabase.storage
-        .from(ANNOUNCEMENT_ATTACHMENTS_BUCKET)
-        .createSignedUrl(attachment.filePath, expiresIn)
-      if (error || !data?.signedUrl) {
-        return { ...attachment, url: null }
+  const resolved = new Map<string, string | null>()
+  const missingPaths: string[] = []
+  const missingSet = new Set<string>()
+
+  for (const attachment of attachments) {
+    const cached = getCachedSignedUrl(attachment.filePath)
+    if (cached) {
+      resolved.set(attachment.filePath, cached)
+    } else if (!missingSet.has(attachment.filePath)) {
+      missingSet.add(attachment.filePath)
+      missingPaths.push(attachment.filePath)
+    }
+  }
+
+  if (missingPaths.length > 0) {
+    const supabase = await getClient(client)
+    // Single batch Storage request instead of N separate createSignedUrl calls.
+    const { data, error } = await supabase.storage
+      .from(ANNOUNCEMENT_ATTACHMENTS_BUCKET)
+      .createSignedUrls(missingPaths, expiresIn)
+
+    if (!error && Array.isArray(data)) {
+      const ttlMs = Math.min(
+        SIGNED_URL_CACHE_TTL_MS,
+        Math.max(60_000, Math.floor((expiresIn * 1000) / 2))
+      )
+      const expiresAt = Date.now() + ttlMs
+      for (const entry of data) {
+        const path = entry.path
+        if (!path) continue
+        if (entry.signedUrl && !entry.error) {
+          signedUrlCache.set(path, { url: entry.signedUrl, expiresAt })
+          resolved.set(path, entry.signedUrl)
+        } else {
+          resolved.set(path, null)
+        }
       }
-      return { ...attachment, url: data.signedUrl }
-    })
-  )
+    }
+  }
+
+  return attachments.map((attachment) => ({
+    ...attachment,
+    url: resolved.get(attachment.filePath) ?? null,
+  }))
 }
 
 export async function uploadAnnouncementAttachments(
@@ -224,6 +270,7 @@ export async function deleteAnnouncementAttachment(
   }
 
   const row = data as AttachmentRow
+  signedUrlCache.delete(row.file_path)
   await supabase.storage
     .from(ANNOUNCEMENT_ATTACHMENTS_BUCKET)
     .remove([row.file_path])
@@ -247,6 +294,7 @@ export async function deleteAllAnnouncementAttachments(
   if (attachments.length === 0) return
 
   const paths = attachments.map((item) => item.filePath)
+  for (const path of paths) signedUrlCache.delete(path)
   await supabase.storage.from(ANNOUNCEMENT_ATTACHMENTS_BUCKET).remove(paths)
   await supabase
     .from("announcement_attachments")

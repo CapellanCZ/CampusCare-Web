@@ -63,7 +63,10 @@ export async function proxy(request: NextRequest) {
   const isServerAction = request.headers.has("next-action")
 
   // Fast path: no Supabase, no auth graph — return immediately.
+  // Server Actions authenticate and refresh cookies directly inside each action
+  // via getStaffAccess(); running updateSession here doubled auth latency on every POST.
   if (
+    isServerAction ||
     isPublicDisplay ||
     isPublicMarketing ||
     (isLogin && !hasAuthCookie) ||

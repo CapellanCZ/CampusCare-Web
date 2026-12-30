@@ -24,6 +24,21 @@ type ProfileRow = {
   is_active: boolean | null
 }
 
+const PROFILE_CACHE_TTL_MS = 30_000
+const profileCache = new Map<
+  string,
+  { row: ProfileRow; savedAt: number }
+>()
+
+/** Evict cached staff profile row after role/status/profile edits. */
+export function invalidateStaffProfileCache(userId?: string) {
+  if (!userId) {
+    profileCache.clear()
+    return
+  }
+  profileCache.delete(userId)
+}
+
 function displayName(profile: ProfileRow) {
   return profile.full_name?.trim() || profile.email || "Staff"
 }
@@ -42,17 +57,30 @@ async function loadStaffAccess(): Promise<StaffAccess | null> {
 
   if (!user) return null
 
-  const { data: profile, error } = await supabase
-    .from("users")
-    .select("id, email, full_name, avatar_url, primary_role, is_active")
-    .eq("id", user.id)
-    .maybeSingle()
+  const cachedProfile = profileCache.get(user.id)
+  let row: ProfileRow | null =
+    cachedProfile && Date.now() - cachedProfile.savedAt < PROFILE_CACHE_TTL_MS
+      ? cachedProfile.row
+      : null
 
-  if (error || !profile || !canUseWebApp(profile as ProfileRow)) {
+  if (!row) {
+    const { data: profile, error } = await supabase
+      .from("users")
+      .select("id, email, full_name, avatar_url, primary_role, is_active")
+      .eq("id", user.id)
+      .maybeSingle()
+
+    if (error || !profile) {
+      return null
+    }
+    row = profile as ProfileRow
+    profileCache.set(user.id, { row, savedAt: Date.now() })
+  }
+
+  if (!canUseWebApp(row)) {
     return null
   }
 
-  const row = profile as ProfileRow
   const clinicRole = resolveClinicRole(row)
 
   if (!clinicRole) {

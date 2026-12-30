@@ -166,15 +166,22 @@ async function hydrateAnnouncements(
 
   if (!withSignedUrls) return announcements
 
-  return Promise.all(
-    announcements.map(async (announcement) => ({
-      ...announcement,
-      attachments: await signAnnouncementAttachmentUrls(
-        announcement.attachments,
-        client
-      ),
-    }))
+  // Batch-sign all attachment paths across all announcements in ONE Storage request.
+  const flatAttachments = announcements.flatMap((a) => a.attachments)
+  if (flatAttachments.length === 0) return announcements
+
+  const signedFlat = await signAnnouncementAttachmentUrls(
+    flatAttachments,
+    client
   )
+  const signedById = new Map(signedFlat.map((att) => [att.id, att]))
+
+  return announcements.map((announcement) => ({
+    ...announcement,
+    attachments: announcement.attachments.map(
+      (att) => signedById.get(att.id) ?? att
+    ),
+  }))
 }
 
 async function getClient(client?: SupabaseClient) {
@@ -212,9 +219,16 @@ async function viewerCanPublish(): Promise<boolean> {
   return Boolean(access && canMutate(access.designation, "announcements.add"))
 }
 
+const PROMOTE_THROTTLE_MS = 30_000
+let lastPromoteAt = 0
+
 async function promoteDueScheduledAnnouncements(
   client: SupabaseClient
 ): Promise<void> {
+  const now = Date.now()
+  if (now - lastPromoteAt < PROMOTE_THROTTLE_MS) return
+  lastPromoteAt = now
+
   const { error } = await client.rpc("promote_due_announcements")
   if (error) {
     // Older DBs may lack the RPC; ignore so lists still load.
@@ -494,7 +508,7 @@ const EMPTY_ANNOUNCEMENT_LIST = (
   totalPages: 1,
 })
 
-/** Promote once, then load feed + manage list + stats in parallel. */
+/** Promote once (throttled), then load feed + manage list + stats in parallel. */
 export async function getAnnouncementsPageBundle(options?: {
   canManage?: boolean
   feedPageSize?: number
@@ -515,7 +529,47 @@ export async function getAnnouncementsPageBundle(options?: {
     options?.canManage ??
     Boolean(access && canMutate(access.designation, "announcements.add"))
 
-  const [feed, list, stats] = await Promise.all([
+  // For managers (admin/nurse), feed and list query the exact same unfiltered
+  // updated_at DESC rows. Fetch once and slice for the feed to avoid doubling
+  // DB, attachment, and Storage signed-URL work.
+  if (canManage) {
+    const fetchSize = Math.max(feedPageSize, listPageSize)
+    const [list, stats] = await Promise.all([
+      getAnnouncements(
+        {
+          page: 1,
+          pageSize: fetchSize,
+          sortBy: "updated_at",
+          sortDirection: "desc",
+        },
+        supabase,
+        { skipPromote: true }
+      ),
+      getAnnouncementStats(supabase, { skipPromote: true }),
+    ])
+
+    const feed: AnnouncementListResult = {
+      items: list.items.slice(0, feedPageSize),
+      total: list.total,
+      page: 1,
+      pageSize: feedPageSize,
+      totalPages: Math.max(1, Math.ceil(list.total / feedPageSize)),
+    }
+    const manageList: AnnouncementListResult =
+      fetchSize === listPageSize
+        ? list
+        : {
+            items: list.items.slice(0, listPageSize),
+            total: list.total,
+            page: 1,
+            pageSize: listPageSize,
+            totalPages: Math.max(1, Math.ceil(list.total / listPageSize)),
+          }
+
+    return { feed, list: manageList, stats }
+  }
+
+  const [feed, stats] = await Promise.all([
     getAnnouncements(
       {
         page: 1,
@@ -527,22 +581,10 @@ export async function getAnnouncementsPageBundle(options?: {
       supabase,
       { skipPromote: true }
     ),
-    canManage
-      ? getAnnouncements(
-          {
-            page: 1,
-            pageSize: listPageSize,
-            sortBy: "updated_at",
-            sortDirection: "desc",
-          },
-          supabase,
-          { skipPromote: true }
-        )
-      : Promise.resolve(EMPTY_ANNOUNCEMENT_LIST(listPageSize)),
     getAnnouncementStats(supabase, { skipPromote: true }),
   ])
 
-  return { feed, list, stats }
+  return { feed, list: EMPTY_ANNOUNCEMENT_LIST(listPageSize), stats }
 }
 
 export async function createAnnouncement(

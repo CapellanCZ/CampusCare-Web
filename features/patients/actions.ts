@@ -15,6 +15,7 @@ import {
   listDirectoryPatientRecords,
   listEnrolledPatientOptions,
   listMatchingPatientRecordIds,
+  loadDirectoryPatientsBundle,
 } from "@/lib/students/directory"
 import {
   ensurePatientFromStudentId,
@@ -146,7 +147,7 @@ export async function fetchPatientRecordsAction(
   }
 }
 
-/** Single-flight cold-load bundle: one auth check + parallel list and stats queries. */
+/** Single-flight cold-load bundle: one auth check + low-data-optimized list & stats. */
 export async function loadPatientsPageAction(
   pageSize = 20
 ): Promise<
@@ -158,18 +159,8 @@ export async function loadPatientsPageAction(
   const auth = await requirePatientAccess("patients.search")
   if (!auth.ok) return auth
   try {
-    const [list, stats] = await Promise.all([
-      listDirectoryPatientRecords({
-        query: "",
-        page: 1,
-        pageSize,
-        patientType: "all",
-        sortBy: "patient",
-        sortDir: "asc",
-      }),
-      getDirectoryPatientRecordStats(),
-    ])
-    return { ok: true, data: { list, stats } }
+    const data = await loadDirectoryPatientsBundle(pageSize)
+    return { ok: true, data }
   } catch (error) {
     return toErrorResult(error)
   }
