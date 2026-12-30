@@ -591,22 +591,40 @@ export async function loadDirectoryPatientsBundle(
   stats: PatientRecordStats
 }> {
   const supabase = client ?? (await createClient())
-  const [list, documentsResult] = await Promise.all([
-    listDirectoryPatientRecords(
-      {
-        query: "",
-        page: 1,
-        pageSize,
-        patientType: "all",
-        sortBy: "patient",
-        sortDir: "asc",
-      },
+  const { start, end } = manilaMonthBounds()
+
+  // Single parallel wave: page 1 rows + exact head-only stat counts.
+  // Eliminates the sequential fallback getDirectoryPatientRecordStats() call
+  // that previously re-ran documents and total patient counts a second time.
+  const [list, documentsResult, visitedResult, allergiesResult] =
+    await Promise.all([
+      listDirectoryPatientRecords(
+        {
+          query: "",
+          page: 1,
+          pageSize,
+          patientType: "all",
+          sortBy: "patient",
+          sortDir: "asc",
+        },
+        supabase
+      ),
       supabase
-    ),
-    supabase
-      .from("medical_certificates")
-      .select("id", { count: "exact", head: true }),
-  ])
+        .from("medical_certificates")
+        .select("id", { count: "exact", head: true }),
+      supabase
+        .from("patient_records")
+        .select("id", { count: "exact", head: true })
+        .is("archived_at", null)
+        .gte("last_visit", start)
+        .lt("last_visit", end),
+      supabase
+        .from("patient_records")
+        .select("id", { count: "exact", head: true })
+        .is("archived_at", null)
+        .not("allergies", "is", null)
+        .neq("allergies", ""),
+    ])
 
   if (documentsResult.error) {
     throw new PatientRecordServiceError(
@@ -615,31 +633,15 @@ export async function loadDirectoryPatientsBundle(
     )
   }
 
-  if (list.total <= list.items.length) {
-    const { start, end } = manilaMonthBounds()
-    let visitedThisMonth = 0
-    let flaggedAllergies = 0
-    for (const item of list.items) {
-      if (item.lastVisit && item.lastVisit >= start && item.lastVisit < end) {
-        visitedThisMonth += 1
-      }
-      if (item.allergies && item.allergies.trim().length > 0) {
-        flaggedAllergies += 1
-      }
-    }
-    return {
-      list,
-      stats: {
-        patientsOnFile: list.total,
-        visitedThisMonth,
-        flaggedAllergies,
-        documents: documentsResult.count ?? 0,
-      },
-    }
+  return {
+    list,
+    stats: {
+      patientsOnFile: list.total,
+      visitedThisMonth: visitedResult.count ?? 0,
+      flaggedAllergies: allergiesResult.count ?? 0,
+      documents: documentsResult.count ?? 0,
+    },
   }
-
-  const stats = await getDirectoryPatientRecordStats(supabase)
-  return { list, stats }
 }
 
 /** Options for pickers — from imported patient_records only. */

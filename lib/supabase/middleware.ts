@@ -32,6 +32,37 @@ export async function updateSession(request: NextRequest) {
   )
 
   try {
+    // Fast path: verify JWT locally via JWKS (zero Auth server round-trip)
+    // when the access token is valid and unexpired. Falls back to remote
+    // getUser() whenever the token is expired, missing, or needs refresh.
+    try {
+      const claimsResult = await supabase.auth.getClaims()
+      const claims = claimsResult.data?.claims
+      if (
+        !claimsResult.error &&
+        claims &&
+        typeof claims.sub === "string" &&
+        claims.sub.length > 0
+      ) {
+        const exp = typeof claims.exp === "number" ? claims.exp : 0
+        const nowSec = Math.floor(Date.now() / 1000)
+        // Leave a 60s buffer so soon-to-expire tokens still refresh via getUser().
+        if (exp > nowSec + 60) {
+          return {
+            supabase,
+            user: {
+              id: claims.sub,
+              email:
+                typeof claims.email === "string" ? claims.email : undefined,
+            },
+            supabaseResponse,
+          }
+        }
+      }
+    } catch {
+      // Fall through to remote getUser() verification.
+    }
+
     const {
       data: { user },
       error,

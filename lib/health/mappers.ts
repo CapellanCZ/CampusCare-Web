@@ -79,6 +79,7 @@ export type RawQueueTicket = {
   patients?:
     | {
         id: string
+        auth_user_id?: string | null
         full_name: string | null
         student_id: string | null
         employee_id: string | null
@@ -86,6 +87,7 @@ export type RawQueueTicket = {
       }
     | {
         id: string
+        auth_user_id?: string | null
         full_name: string | null
         student_id: string | null
         employee_id: string | null

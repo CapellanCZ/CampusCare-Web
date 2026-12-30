@@ -5,11 +5,16 @@ import type { DashboardPageBundle } from "@/features/dashboard/lib/dashboard-pag
 import { emptyDashboardBundle } from "@/features/dashboard/lib/empty-dashboard"
 import type { StaffAccess } from "@/lib/auth/types"
 import {
+  buildDashboardBundleFromTickets,
   enrichDashboardKpis,
-  getDashboardBundle,
 } from "@/lib/health/dashboard-queries"
 import { loadRoleDashboardSummary } from "@/lib/health/load-role-dashboard-summary"
-import { getNurseRecentlyServed } from "@/lib/health/queue-queries"
+import {
+  computeQueueStats,
+  getNurseRecentlyServed,
+  getTodayQueueTickets,
+} from "@/lib/health/queue-queries"
+import { stationForDesignation } from "@/lib/health/roles"
 
 /** RSC + server-action shared loader for the role dashboard. */
 export async function loadDashboardPageData(
@@ -25,18 +30,28 @@ export async function loadDashboardPageData(
     }
   }
 
-  const bundle = await getDashboardBundle(access.designation)
+  // Fetch today's queue tickets once, then run KPI/boards + role summary +
+  // recently served concurrently instead of waiting for getDashboardBundle
+  // before starting loadRoleDashboardSummary.
+  const allTickets = await getTodayQueueTickets()
+  const stationFilter = stationForDesignation(access.designation)
+  const scopedTickets =
+    access.designation === "physician" || access.designation === "dentist"
+      ? allTickets.filter((t) => t.station === stationFilter)
+      : allTickets
+  const scopedStats = computeQueueStats(scopedTickets)
 
-  const [summary, recent] = await Promise.all([
+  const [bundle, summary, recent] = await Promise.all([
+    buildDashboardBundleFromTickets(access.designation, allTickets),
     loadRoleDashboardSummary({
       designation: access.designation,
       userId: access.userId,
-      allTickets: bundle.allTickets,
-      checkedIn: bundle.stats.checkedIn,
+      allTickets,
+      checkedIn: scopedStats.checkedIn,
     }),
     access.designation === "nurse"
-      ? getNurseRecentlyServed(6, bundle.allTickets)
-      : Promise.resolve(bundle.recent),
+      ? getNurseRecentlyServed(6, allTickets)
+      : Promise.resolve(null),
   ])
 
   const kpis = enrichDashboardKpis(
@@ -51,7 +66,7 @@ export async function loadDashboardPageData(
     tickets: bundle.tickets,
     boards: bundle.boards,
     activity: bundle.activity,
-    recent,
+    recent: recent ?? bundle.recent,
     stats: bundle.stats,
     summary,
     ops: null,

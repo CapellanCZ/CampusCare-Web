@@ -63,6 +63,7 @@ const TICKET_SELECT = `
   patient_type,
   patients (
     id,
+    auth_user_id,
     full_name,
     student_id,
     employee_id,
@@ -159,14 +160,126 @@ async function fetchJoinedTickets(): Promise<QueueTicketRow[]> {
     return ap - bp
   })
 
-  const withStarts = await attachAppointmentStartsAt(supabase, rawTickets)
-  const accountLabels = await resolveAccountLabelsForNotes(
-    supabase,
-    withStarts
-  )
+  // Stage 2: Enrich tickets in ONE parallel wave (appointments, consultation
+  // requests, and combined users lookup for both intake-note UUIDs and patient
+  // avatars — auth_user_id is already on the joined patients row).
+  const appointmentIds = new Set<string>()
+  const requestIds = new Set<string>()
+  const noteUserIds = new Set<string>()
+  const avatarAuthIds = new Set<string>()
+  const authIdByPatientId = new Map<string, string>()
 
-  const mapped = withStarts.map((t) => mapTicketRow(t, { accountLabels }))
-  const withAvatars = await attachPatientAvatars(supabase, mapped)
+  for (const ticket of rawTickets) {
+    const apptId = ticket.health_appointment_id ?? ticket.appointment_id
+    if (apptId) appointmentIds.add(apptId)
+    if (ticket.consultation_request_id) {
+      requestIds.add(ticket.consultation_request_id)
+    }
+    if (ticket.intake_notes) {
+      for (const id of extractUuidsFromText(ticket.intake_notes)) {
+        noteUserIds.add(id)
+      }
+    }
+    const joinedPatient = Array.isArray(ticket.patients)
+      ? ticket.patients[0]
+      : ticket.patients
+    const authId = joinedPatient?.auth_user_id
+    if (joinedPatient?.id && authId) {
+      authIdByPatientId.set(String(joinedPatient.id), String(authId))
+      avatarAuthIds.add(String(authId))
+    }
+  }
+
+  const combinedUserIds = [...new Set([...noteUserIds, ...avatarAuthIds])]
+
+  const [apptRes, reqRes, usersRes] = await Promise.all([
+    appointmentIds.size > 0
+      ? supabase
+          .from("appointments")
+          .select("id, starts_at, status")
+          .in("id", [...appointmentIds])
+      : Promise.resolve({ data: null }),
+    requestIds.size > 0
+      ? supabase
+          .from("consultation_requests")
+          .select("id, preferred_date, preferred_time")
+          .in("id", [...requestIds])
+      : Promise.resolve({ data: null }),
+    combinedUserIds.length > 0
+      ? supabase
+          .from("users")
+          .select("id, full_name, primary_role, avatar_url")
+          .in("id", combinedUserIds)
+      : Promise.resolve({ data: null }),
+  ])
+
+  const startsByAppointment = new Map<string, string>()
+  const statusByAppointment = new Map<string, string>()
+  for (const row of apptRes.data ?? []) {
+    if (row.starts_at) {
+      startsByAppointment.set(String(row.id), String(row.starts_at))
+    }
+    if (row.status) {
+      statusByAppointment.set(String(row.id), String(row.status))
+    }
+  }
+
+  const startsByRequest = new Map<string, string>()
+  for (const row of reqRes.data ?? []) {
+    const iso = manilaPreferredStartsAtIso(
+      row.preferred_date as string | null,
+      row.preferred_time as string | null
+    )
+    if (iso) startsByRequest.set(String(row.id), iso)
+  }
+
+  const accountLabels = new Map<string, string>()
+  const avatarByUserId = new Map<string, string>()
+  for (const user of usersRes.data ?? []) {
+    const id = String(user.id)
+    const lowerId = id.toLowerCase()
+    const name = typeof user.full_name === "string" ? user.full_name.trim() : ""
+    const role =
+      typeof user.primary_role === "string" ? user.primary_role.trim() : ""
+    accountLabels.set(
+      lowerId,
+      name || (role ? formatAccountRoleLabel(role) : "Staff")
+    )
+    const url = (user.avatar_url as string | null)?.trim()
+    if (url) avatarByUserId.set(id, url)
+  }
+
+  // Legacy mobile bookings created waiting tickets before nurse approve —
+  // keep those off the live queue until the appointment is confirmed.
+  const withStarts = rawTickets
+    .filter((ticket) => {
+      const apptId = ticket.health_appointment_id ?? ticket.appointment_id
+      if (!apptId) return true
+      const status = statusByAppointment.get(apptId)
+      if (!status) return true
+      return !UNAPPROVED_APPOINTMENT_STATUSES.has(status)
+    })
+    .map((ticket) => {
+      const apptId = ticket.health_appointment_id ?? ticket.appointment_id
+      const fromAppt = apptId ? startsByAppointment.get(apptId) : undefined
+      const fromReq = ticket.consultation_request_id
+        ? startsByRequest.get(ticket.consultation_request_id)
+        : undefined
+      return {
+        ...ticket,
+        appointment_starts_at: fromAppt ?? fromReq ?? null,
+      }
+    })
+
+  const withAvatars = withStarts.map((t) => {
+    const row = mapTicketRow(t, { accountLabels })
+    const authId = row.patientId ? authIdByPatientId.get(row.patientId) : null
+    return {
+      ...row,
+      patientAvatarUrl: authId ? (avatarByUserId.get(authId) ?? null) : null,
+    }
+  })
+
   // Waiting at T−15; Upcoming (pre-window) stays loaded for nurse ops.
   // Re-evaluated on every fetch (realtime refresh, display poll, soft reload).
   const active = filterActiveQueueTickets(withAvatars)
@@ -177,171 +290,12 @@ async function fetchJoinedTickets(): Promise<QueueTicketRow[]> {
   return [...uniqueByTicketId.values()]
 }
 
-/** Resolve profile photos via patients.auth_user_id → users.avatar_url. */
-async function attachPatientAvatars(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  tickets: QueueTicketRow[]
-): Promise<QueueTicketRow[]> {
-  const patientIds = [
-    ...new Set(
-      tickets
-        .map((ticket) => ticket.patientId)
-        .filter((id): id is string => Boolean(id))
-    ),
-  ]
-  if (patientIds.length === 0) return tickets
-
-  const { data: patientRows } = await supabase
-    .from("patients")
-    .select("id, auth_user_id")
-    .in("id", patientIds)
-
-  const authIds = [
-    ...new Set(
-      (patientRows ?? [])
-        .map((row) => row.auth_user_id as string | null)
-        .filter((id): id is string => Boolean(id))
-    ),
-  ]
-
-  const avatarByUserId = new Map<string, string>()
-  if (authIds.length > 0) {
-    const { data: userRows } = await supabase
-      .from("users")
-      .select("id, avatar_url")
-      .in("id", authIds)
-    for (const row of userRows ?? []) {
-      const url = (row.avatar_url as string | null)?.trim()
-      if (url) avatarByUserId.set(String(row.id), url)
-    }
-  }
-
-  const avatarByPatientId = new Map<string, string | null>()
-  for (const row of patientRows ?? []) {
-    const authId = row.auth_user_id as string | null
-    avatarByPatientId.set(
-      String(row.id),
-      authId ? (avatarByUserId.get(authId) ?? null) : null
-    )
-  }
-
-  return tickets.map((ticket) => ({
-    ...ticket,
-    patientAvatarUrl: ticket.patientId
-      ? (avatarByPatientId.get(ticket.patientId) ?? null)
-      : null,
-  }))
-}
-
 /** Appointment statuses that must not appear on the live nurse queue yet. */
 const UNAPPROVED_APPOINTMENT_STATUSES = new Set([
   "pending",
   "waitlisted",
   "rescheduled",
 ])
-
-async function attachAppointmentStartsAt(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  tickets: RawQueueTicket[]
-): Promise<RawQueueTicket[]> {
-  const appointmentIds = new Set<string>()
-  const requestIds = new Set<string>()
-  for (const ticket of tickets) {
-    const apptId = ticket.health_appointment_id ?? ticket.appointment_id
-    if (apptId) appointmentIds.add(apptId)
-    if (ticket.consultation_request_id) {
-      requestIds.add(ticket.consultation_request_id)
-    }
-  }
-
-  const startsByAppointment = new Map<string, string>()
-  const statusByAppointment = new Map<string, string>()
-  const startsByRequest = new Map<string, string>()
-
-  if (appointmentIds.size > 0) {
-    const { data } = await supabase
-      .from("appointments")
-      .select("id, starts_at, status")
-      .in("id", [...appointmentIds])
-    for (const row of data ?? []) {
-      if (row.starts_at) {
-        startsByAppointment.set(String(row.id), String(row.starts_at))
-      }
-      if (row.status) {
-        statusByAppointment.set(String(row.id), String(row.status))
-      }
-    }
-  }
-
-  if (requestIds.size > 0) {
-    const { data } = await supabase
-      .from("consultation_requests")
-      .select("id, preferred_date, preferred_time")
-      .in("id", [...requestIds])
-    for (const row of data ?? []) {
-      const iso = manilaPreferredStartsAtIso(
-        row.preferred_date as string | null,
-        row.preferred_time as string | null
-      )
-      if (iso) startsByRequest.set(String(row.id), iso)
-    }
-  }
-
-  // Legacy mobile bookings created waiting tickets before nurse approve —
-  // keep those off the live queue until the appointment is confirmed.
-  const approvedTickets = tickets.filter((ticket) => {
-    const apptId = ticket.health_appointment_id ?? ticket.appointment_id
-    if (!apptId) return true
-    const status = statusByAppointment.get(apptId)
-    if (!status) return true
-    return !UNAPPROVED_APPOINTMENT_STATUSES.has(status)
-  })
-
-  return approvedTickets.map((ticket) => {
-    const apptId = ticket.health_appointment_id ?? ticket.appointment_id
-    const fromAppt = apptId ? startsByAppointment.get(apptId) : undefined
-    const fromReq = ticket.consultation_request_id
-      ? startsByRequest.get(ticket.consultation_request_id)
-      : undefined
-    return {
-      ...ticket,
-      appointment_starts_at: fromAppt ?? fromReq ?? null,
-    }
-  })
-}
-
-async function resolveAccountLabelsForNotes(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  tickets: RawQueueTicket[]
-): Promise<Map<string, string>> {
-  const uuids = new Set<string>()
-  for (const ticket of tickets) {
-    if (!ticket.intake_notes) continue
-    for (const id of extractUuidsFromText(ticket.intake_notes)) {
-      uuids.add(id)
-    }
-  }
-  if (uuids.size === 0) return new Map()
-
-  const { data: users } = await supabase
-    .from("users")
-    .select("id, full_name, primary_role")
-    .in("id", [...uuids])
-
-  const labels = new Map<string, string>()
-  for (const user of users ?? []) {
-    const id = String(user.id).toLowerCase()
-    const name = typeof user.full_name === "string" ? user.full_name.trim() : ""
-    const role =
-      typeof user.primary_role === "string" ? user.primary_role.trim() : ""
-    // Prefer provider display name; fall back to role label (Doctor / Nurse / …)
-    labels.set(
-      id,
-      name || (role ? formatAccountRoleLabel(role) : "Staff")
-    )
-  }
-  return labels
-}
 
 export async function getTodayQueueTickets(filter?: {
   station?: StationId | null

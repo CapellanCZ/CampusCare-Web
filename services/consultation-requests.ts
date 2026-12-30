@@ -503,6 +503,41 @@ async function loadMedicalHistory(
   }
 }
 
+const CONSULTATION_REQUEST_SELECT_COLUMNS = `
+  id,
+  patient_record_id,
+  patient_name,
+  student_id,
+  course,
+  year_level,
+  email,
+  phone,
+  service,
+  provider_type,
+  preferred_date,
+  preferred_time,
+  reason,
+  symptoms,
+  additional_notes,
+  status,
+  assigned_nurse_id,
+  assigned_doctor_id,
+  assigned_nurse_name,
+  assigned_doctor_name,
+  consultation_room,
+  schedule_at,
+  decline_reason,
+  reschedule_reason,
+  approval_notes,
+  queue_ticket_id,
+  queue_number,
+  waitlisted_at,
+  created_by,
+  submitted_at,
+  created_at,
+  updated_at
+`
+
 export async function getConsultationRequests(
   params: ConsultationRequestListParams = {},
   client?: SupabaseClient
@@ -519,26 +554,50 @@ export async function getConsultationRequests(
 
   let request = supabase
     .from("consultation_requests")
-    .select("*")
+    .select(CONSULTATION_REQUEST_SELECT_COLUMNS, { count: "exact" })
     .order("submitted_at", { ascending: false })
 
   if (status !== "all") {
     request = request.eq("status", status)
   }
 
-  const { data, error } = await request
+  if (query) {
+    const escaped = query.replace(/[%,()]/g, " ").trim()
+    if (escaped) {
+      const pattern = `%${escaped}%`
+      request = request.or(
+        [
+          `patient_name.ilike.${pattern}`,
+          `student_id.ilike.${pattern}`,
+          `course.ilike.${pattern}`,
+          `service.ilike.${pattern}`,
+          `reason.ilike.${pattern}`,
+          `email.ilike.${pattern}`,
+        ].join(",")
+      )
+    }
+  }
+
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+  const { data, error, count } = await request.range(from, to)
   if (error) mapError(error)
 
-  let items = ((data ?? []) as RequestRow[]).map((row) => mapRequest(row))
-  if (query) items = items.filter((item) => matchesQuery(item, query))
-
-  const total = items.length
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const total = count ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / pageSize) || 1)
   const safePage = Math.min(page, totalPages)
-  const start = (safePage - 1) * pageSize
+
+  if (safePage !== page) {
+    return getConsultationRequests(
+      { ...params, page: safePage, pageSize },
+      supabase
+    )
+  }
+
+  const items = ((data ?? []) as RequestRow[]).map((row) => mapRequest(row))
 
   return {
-    items: items.slice(start, start + pageSize),
+    items,
     total,
     page: safePage,
     pageSize,
@@ -551,27 +610,43 @@ export async function getConsultationRequestStats(
 ): Promise<ConsultationRequestStats> {
   await requireStaffActor()
   const supabase = await getClient(client)
-  const { data, error } = await supabase
-    .from("consultation_requests")
-    .select("status")
-  if (error) mapError(error)
 
-  const stats: ConsultationRequestStats = {
-    pending: 0,
-    approved: 0,
-    declined: 0,
-    rescheduled: 0,
-    completed: 0,
-    cancelled: 0,
-    waitlisted: 0,
-    total: (data ?? []).length,
+  const statuses: readonly ConsultationRequestStatus[] = [
+    "pending",
+    "approved",
+    "declined",
+    "rescheduled",
+    "completed",
+    "cancelled",
+    "waitlisted",
+  ]
+
+  const results = await Promise.all(
+    statuses.map((status) =>
+      supabase
+        .from("consultation_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("status", status)
+    )
+  )
+
+  for (const res of results) {
+    if (res.error) mapError(res.error)
   }
 
-  for (const row of data ?? []) {
-    const status = row.status as ConsultationRequestStatus
-    if (status in stats && status !== ("total" as never)) {
-      stats[status] += 1
-    }
+  const counts = Object.fromEntries(
+    statuses.map((status, index) => [status, results[index]?.count ?? 0])
+  ) as Record<ConsultationRequestStatus, number>
+
+  const stats: ConsultationRequestStats = {
+    pending: counts.pending,
+    approved: counts.approved,
+    declined: counts.declined,
+    rescheduled: counts.rescheduled,
+    completed: counts.completed,
+    cancelled: counts.cancelled,
+    waitlisted: counts.waitlisted,
+    total: statuses.reduce((sum, status) => sum + counts[status], 0),
   }
   return stats
 }

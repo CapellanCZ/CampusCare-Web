@@ -9,6 +9,7 @@ import {
 } from "@/features/requests/lib/prefetch-requests"
 import { useStaffRealtimeRefresh } from "@/hooks/use-staff-realtime-refresh"
 import { STAFF_REALTIME_TABLES } from "@/lib/health/realtime"
+import { loadStaffBootstrapOnce } from "@/lib/staff/bootstrap-client"
 import {
   requestsCacheKey,
   staffCacheIsFresh,
@@ -19,7 +20,7 @@ let inflightPendingCount: Promise<number | null> | null = null
 
 function fetchPendingCountOnce(): Promise<number | null> {
   if (inflightPendingCount) return inflightPendingCount
-  const request = fetch("/api/staff/requests/stats", {
+  const request = fetch("/api/staff/requests/stats?scope=pending", {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
@@ -75,6 +76,16 @@ export function usePendingRequestNavCount(enabled: boolean) {
         const hit = getCachedRequests(role)
         if (hit) {
           applyCount(hit.stats.pending ?? 0)
+          return
+        }
+      }
+
+      // On cold mount, share the consolidated /api/staff/bootstrap call
+      // instead of firing a separate /api/staff/requests/stats GET.
+      if (!options?.force) {
+        const bootstrap = await loadStaffBootstrapOnce()
+        if (bootstrap?.requestStats != null) {
+          applyCount(bootstrap.requestStats.pending ?? 0)
           return
         }
       }

@@ -526,10 +526,20 @@ export function ConsultationsPage({
           return
         }
 
+        const needOptions =
+          providersRef.current.length === 0 && stationsRef.current.length === 0
         const [listResult, statsResult, optionsResult] = await Promise.all([
           searchConsultationsAction(nextQuery, params),
           fetchConsultationStatsAction(),
-          listConsultationFilterOptionsAction(),
+          needOptions
+            ? listConsultationFilterOptionsAction()
+            : Promise.resolve({
+                ok: true as const,
+                data: {
+                  providers: providersRef.current,
+                  stations: stationsRef.current,
+                },
+              }),
         ])
         if (epoch !== listEpochRef.current) return
         if (!listResult.ok) {

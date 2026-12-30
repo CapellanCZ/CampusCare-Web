@@ -21,16 +21,18 @@ export type ReportsLiveMetrics = {
   certsToday: number
 }
 
+const MANILA_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
 function manilaYmd(iso: string | null | undefined): string {
   if (!iso) return ""
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso.slice(0, 10)
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date)
+  return MANILA_YMD_FMT.format(date)
 }
 
 function monthPeriod(ymd: string): string {

@@ -1,15 +1,18 @@
-import { NextResponse } from "next/server"
+import { NextResponse, type NextRequest } from "next/server"
 
 import { getStaffAccess } from "@/lib/auth/access"
 import { canViewModule } from "@/lib/auth/permissions"
-import { getAppointmentRequestStats } from "@/services/appointment-requests"
+import {
+  getAppointmentRequestStats,
+  getPendingAppointmentRequestCount,
+} from "@/services/appointment-requests"
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, no-cache, must-revalidate",
   Pragma: "no-cache",
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const access = await getStaffAccess()
   if (!access?.hasClinicMembership) {
     return NextResponse.json(
@@ -25,7 +28,17 @@ export async function GET() {
     )
   }
 
+  const scope = request.nextUrl.searchParams.get("scope")
+
   try {
+    if (scope === "pending") {
+      const pending = await getPendingAppointmentRequestCount()
+      return NextResponse.json(
+        { ok: true, data: { pending } },
+        { status: 200, headers: NO_STORE_HEADERS }
+      )
+    }
+
     const data = await getAppointmentRequestStats()
     return NextResponse.json(
       { ok: true, data },

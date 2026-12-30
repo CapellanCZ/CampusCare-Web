@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { getStaffAccess } from "@/lib/auth/access"
 import { computeDashboardStats } from "@/features/physician/data/stats"
+import { manilaDayBounds } from "@/lib/health/time"
 import type {
   DoctorAvailabilitySlot,
   PhysicianAppointment,
@@ -103,6 +104,68 @@ function emptyWorkspace(
   }
 }
 
+/**
+ * Lightweight dashboard-only summary for physicians.
+ * Replaces the full workspace loader (which scanned the entire `patients` table
+ * plus 500 appointments and 200 consultations) with targeted count queries
+ * scoped strictly to today's Manila window for this doctor.
+ */
+export async function loadPhysicianDashboardSummary(): Promise<PhysicianWorkspace> {
+  const access = await getStaffAccess()
+
+  if (!access || access.primaryRole !== "physician") {
+    return emptyWorkspace(
+      access?.fullName ?? "Physician",
+      access?.email ?? "",
+      access?.userId ?? ""
+    )
+  }
+
+  const supabase = await createClient()
+  const today = manilaDayBounds()
+
+  const { data: todayRows, error } = await supabase
+    .from("appointments")
+    .select("status")
+    .eq("doctor_id", access.userId)
+    .gte("starts_at", today.startIso)
+    .lte("starts_at", today.endIso)
+
+  if (error) {
+    console.error("physician dashboard stats load failed", error.message)
+    return emptyWorkspace(access.fullName, access.email, access.userId)
+  }
+
+  let todayCount = 0
+  let confirmedCount = 0
+  let inProgressCount = 0
+  let pendingCount = 0
+  let noShowCount = 0
+  let completedToday = 0
+
+  for (const row of todayRows ?? []) {
+    const status = row.status as AppointmentStatus
+    if (status !== "cancelled") todayCount += 1
+    if (status === "confirmed") confirmedCount += 1
+    if (status === "in_progress") inProgressCount += 1
+    if (status === "pending") pendingCount += 1
+    if (status === "no_show") noShowCount += 1
+    if (status === "completed") completedToday += 1
+  }
+
+  return {
+    ...emptyWorkspace(access.fullName, access.email, access.userId),
+    stats: {
+      todayCount,
+      confirmedCount,
+      inProgressCount,
+      completedThisWeek: completedToday,
+      pendingCount,
+      noShowCount,
+    },
+  }
+}
+
 export async function loadPhysicianWorkspace(): Promise<PhysicianWorkspace> {
   const access = await getStaffAccess()
 
@@ -121,40 +184,82 @@ export async function loadPhysicianWorkspace(): Promise<PhysicianWorkspace> {
   const windowEnd = new Date()
   windowEnd.setDate(windowEnd.getDate() + 45)
 
-  const { data: appointmentRows, error: appointmentError } = await supabase
-    .from("appointments")
-    .select(
+  // Parallelize all 4 independent workspace queries instead of awaiting sequentially.
+  const [
+    appointmentRes,
+    patientRes,
+    consultationRes,
+    availabilityRes,
+  ] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select(
+        `
+        id,
+        clinic_id,
+        doctor_id,
+        patient_id,
+        starts_at,
+        ends_at,
+        status,
+        reason,
+        location,
+        cancellation_reason,
+        patients (
+          full_name,
+          student_id,
+          employee_id,
+          patient_type,
+          timezone
+        )
       `
-      id,
-      clinic_id,
-      doctor_id,
-      patient_id,
-      starts_at,
-      ends_at,
-      status,
-      reason,
-      location,
-      cancellation_reason,
-      patients (
-        full_name,
-        student_id,
-        employee_id,
-        patient_type,
-        timezone
       )
-    `
-    )
-    .eq("doctor_id", access.userId)
-    .gte("starts_at", windowStart.toISOString())
-    .lte("starts_at", windowEnd.toISOString())
-    .order("starts_at", { ascending: true })
-    .limit(500)
+      .eq("doctor_id", access.userId)
+      .gte("starts_at", windowStart.toISOString())
+      .lte("starts_at", windowEnd.toISOString())
+      .order("starts_at", { ascending: true })
+      .limit(500),
+    supabase
+      .from("patients")
+      .select(
+        "id, full_name, email, student_id, employee_id, patient_type, phone, date_of_birth, sex, medical_notes, timezone"
+      )
+      .order("full_name", { ascending: true })
+      .limit(500),
+    supabase
+      .from("consultations")
+      .select(
+        `
+        id,
+        appointment_id,
+        patient_id,
+        symptoms,
+        assessment,
+        diagnosis,
+        treatment,
+        prescription,
+        status,
+        created_at,
+        patients ( full_name )
+      `
+      )
+      .eq("provider_type", "physician")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("doctor_availability")
+      .select("id, day_of_week, start_time, end_time, timezone, is_active")
+      .eq("doctor_id", access.userId)
+      .order("day_of_week", { ascending: true })
+      .order("start_time", { ascending: true }),
+  ])
 
-  if (appointmentError) {
-    console.error("physician appointments load failed", appointmentError.message)
+  if (appointmentRes.error) {
+    console.error("physician appointments load failed", appointmentRes.error.message)
     return emptyWorkspace(access.fullName, access.email, access.userId)
   }
 
+  const appointmentRows = appointmentRes.data
   const appointmentIds =
     (appointmentRows as unknown as AppointmentRow[] | null)?.map((r) => r.id) ??
     []
@@ -180,15 +285,8 @@ export async function loadPhysicianWorkspace(): Promise<PhysicianWorkspace> {
       mapAppointment(row, consultationByAppointment.get(row.id) ?? null)
     ) ?? []
 
-  const { data: patientRows } = await supabase
-    .from("patients")
-    .select(
-      "id, full_name, email, student_id, employee_id, patient_type, phone, date_of_birth, sex, medical_notes, timezone"
-    )
-    .order("full_name", { ascending: true })
-
   const patients: PhysicianPatient[] =
-    patientRows?.map((p) => ({
+    patientRes.data?.map((p) => ({
       id: p.id,
       fullName: p.full_name,
       email: p.email,
@@ -203,28 +301,8 @@ export async function loadPhysicianWorkspace(): Promise<PhysicianWorkspace> {
       timezone: p.timezone,
     })) ?? []
 
-  const { data: consultationRows } = await supabase
-    .from("consultations")
-    .select(
-      `
-      id,
-      appointment_id,
-      patient_id,
-      symptoms,
-      assessment,
-      diagnosis,
-      treatment,
-      prescription,
-      status,
-      created_at,
-      patients ( full_name )
-    `
-    )
-    .eq("provider_type", "physician")
-    .order("created_at", { ascending: false })
-    .limit(200)
   const consultations: PhysicianConsultation[] =
-    consultationRows?.map((c) => {
+    consultationRes.data?.map((c) => {
       const patient = patientJoin(
         c.patients as { full_name: string } | { full_name: string }[] | null
       )
@@ -242,15 +320,8 @@ export async function loadPhysicianWorkspace(): Promise<PhysicianWorkspace> {
       }
     }) ?? []
 
-  const { data: availabilityRows } = await supabase
-    .from("doctor_availability")
-    .select("id, day_of_week, start_time, end_time, timezone, is_active")
-    .eq("doctor_id", access.userId)
-    .order("day_of_week", { ascending: true })
-    .order("start_time", { ascending: true })
-
   const availability: DoctorAvailabilitySlot[] =
-    availabilityRows?.map((slot) => ({
+    availabilityRes.data?.map((slot) => ({
       id: slot.id,
       dayOfWeek: slot.day_of_week,
       startTime: slot.start_time.slice(0, 5),

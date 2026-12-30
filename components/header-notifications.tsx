@@ -40,6 +40,7 @@ import {
   getSessionNotifyPrefsOrDefault,
   saveSessionNotifyPrefs,
 } from "@/lib/notifications/session-prefs-cache"
+import { loadStaffBootstrapOnce } from "@/lib/staff/bootstrap-client"
 import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
 
@@ -132,7 +133,11 @@ function HeaderNotificationsInbox() {
   }, [])
 
   const load = useCallback(
-    (options?: { refreshPrefs?: boolean; urgent?: boolean }) => {
+    (options?: {
+      refreshPrefs?: boolean
+      urgent?: boolean
+      allowBootstrap?: boolean
+    }) => {
       if (loadingRef.current) return
 
       const run = async () => {
@@ -142,6 +147,24 @@ function HeaderNotificationsInbox() {
           Boolean(options?.refreshPrefs) || getSessionNotifyPrefs() == null
 
         try {
+          // On cold mount, share the consolidated /api/staff/bootstrap request
+          // instead of firing a separate /api/staff/notifications GET.
+          if (
+            options?.allowBootstrap &&
+            !options?.refreshPrefs &&
+            getSessionNotifications() == null
+          ) {
+            const bootstrap = await loadStaffBootstrapOnce()
+            if (bootstrap) {
+              const preferences = getSessionNotifyPrefsOrDefault()
+              setUsingFallback(false)
+              applyInbox(
+                filterNotificationsByPrefs(bootstrap.notifications, preferences)
+              )
+              return
+            }
+          }
+
           const response = await fetch(
             `/api/staff/notifications${needPrefs ? "?includePrefs=1" : ""}`,
             {
@@ -307,7 +330,7 @@ function HeaderNotificationsInbox() {
 
   useEffect(() => {
     if (getSessionNotifications() == null) {
-      load({ urgent: true })
+      load({ urgent: true, allowBootstrap: true })
     }
     // Backup poll only when Realtime is not subscribed — avoid redundant 60s fetches.
     const id = window.setInterval(() => {

@@ -70,23 +70,27 @@ function unwrapRecordType(join: ConsultRow["patient_records"]): string | null {
   return record?.patient_type ?? null
 }
 
+const MANILA_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
+const MANILA_HOUR_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Manila",
+  hour: "2-digit",
+  hourCycle: "h23",
+})
+
 function manilaYmd(iso: string | null | undefined): string | null {
   if (!iso) return null
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(iso))
+  return MANILA_YMD_FMT.format(new Date(iso))
 }
 
 function manilaHour(iso: string | null | undefined): number | null {
   if (!iso) return null
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Manila",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(iso))
+  const parts = MANILA_HOUR_FMT.formatToParts(new Date(iso))
   const hour = parts.find((p) => p.type === "hour")?.value
   if (hour == null) return null
   return Number(hour)
@@ -168,42 +172,94 @@ export async function loadAdminReportsAggregates(
       `and(issued_at.gte.${fromBounds.startIso},issued_at.lte.${toBounds.endIso})`,
     ].join(",")
 
-    // Three parallel page-walks (certs collapsed to one OR window instead of two).
+    // Fast indexed pre-check inside PostgreSQL: if no consultations, tickets,
+    // or certificates exist in this date window, return the empty report
+    // immediately without running page-walks, joins, or JS aggregations.
+    let needConsults = true
+    let needTickets = true
+    let needCerts = true
+
+    const windowCountsRes = await supabase.rpc("get_hso_report_window_counts", {
+      p_start_iso: fromBounds.startIso,
+      p_end_iso: toBounds.endIso,
+    })
+
+    if (!windowCountsRes.error && windowCountsRes.data) {
+      const row = (
+        Array.isArray(windowCountsRes.data)
+          ? windowCountsRes.data[0]
+          : windowCountsRes.data
+      ) as
+        | {
+            consult_count?: number | string | null
+            ticket_count?: number | string | null
+            cert_count?: number | string | null
+          }
+        | undefined
+
+      if (row) {
+        const cCount = Number(row.consult_count ?? 0)
+        const tCount = Number(row.ticket_count ?? 0)
+        const mCount = Number(row.cert_count ?? 0)
+        if (cCount === 0 && tCount === 0 && mCount === 0) {
+          return empty
+        }
+        needConsults = cCount > 0
+        needTickets = tCount > 0
+        needCerts = mCount > 0
+      }
+    }
+
+    // Only fetch tables that actually have rows in the selected date window.
     const [consultRows, ticketRows, certRows] = await Promise.all([
-      fetchAllRows<ConsultRow>((from, to) =>
-        supabase
-          .from("consultations")
-          .select(
-            "id, station, status, consultation_date, patient_id, provider_type, chief_complaint, diagnosis, symptoms, patient_records ( patient_type )"
+      needConsults
+        ? fetchAllRows<ConsultRow>((from, to) =>
+            supabase
+              .from("consultations")
+              .select(
+                "id, station, status, consultation_date, patient_id, provider_type, chief_complaint, diagnosis, symptoms, patient_records ( patient_type )"
+              )
+              .gte("consultation_date", fromBounds.startIso)
+              .lte("consultation_date", toBounds.endIso)
+              .order("consultation_date", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to)
           )
-          .gte("consultation_date", fromBounds.startIso)
-          .lte("consultation_date", toBounds.endIso)
-          .order("consultation_date", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to)
-      ),
-      fetchAllRows<TicketRow>((from, to) =>
-        supabase
-          .from("health_queue_tickets")
-          .select(
-            "id, status, created_at, patient_id, consultation_id, estimated_wait_minutes"
+        : Promise.resolve([] as ConsultRow[]),
+      needTickets
+        ? fetchAllRows<TicketRow>((from, to) =>
+            supabase
+              .from("health_queue_tickets")
+              .select(
+                "id, status, created_at, patient_id, consultation_id, estimated_wait_minutes"
+              )
+              .gte("created_at", fromBounds.startIso)
+              .lte("created_at", toBounds.endIso)
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to)
           )
-          .gte("created_at", fromBounds.startIso)
-          .lte("created_at", toBounds.endIso)
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to)
-      ),
-      fetchAllRows<CertRow>((from, to) =>
-        supabase
-          .from("medical_certificates")
-          .select("id, created_at, issued_at, status")
-          .or(certWindowOr)
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to)
-      ),
+        : Promise.resolve([] as TicketRow[]),
+      needCerts
+        ? fetchAllRows<CertRow>((from, to) =>
+            supabase
+              .from("medical_certificates")
+              .select("id, created_at, issued_at, status")
+              .or(certWindowOr)
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to)
+          )
+        : Promise.resolve([] as CertRow[]),
     ])
+
+    if (
+      consultRows.length === 0 &&
+      ticketRows.length === 0 &&
+      certRows.length === 0
+    ) {
+      return empty
+    }
 
     const certById = new Map<string, CertRow>()
     for (const cert of certRows) {
@@ -231,28 +287,33 @@ export async function loadAdminReportsAggregates(
     }
 
     const lookupIds = [...missingTypeIds]
-    const [patients, records] = await Promise.all([
-      fetchInChunks<{ id: string; patient_type: string | null }>(
-        lookupIds,
-        (chunk) =>
-          supabase.from("patients").select("id, patient_type").in("id", chunk)
-      ),
-      fetchInChunks<{ id: string; patient_type: string | null }>(
-        lookupIds,
-        (chunk) =>
-          supabase
-            .from("patient_records")
-            .select("id, patient_type")
-            .in("id", chunk)
-      ),
-    ])
+    if (lookupIds.length > 0) {
+      const [patients, records] = await Promise.all([
+        fetchInChunks<{ id: string; patient_type: string | null }>(
+          lookupIds,
+          (chunk) =>
+            supabase
+              .from("patients")
+              .select("id, patient_type")
+              .in("id", chunk)
+        ),
+        fetchInChunks<{ id: string; patient_type: string | null }>(
+          lookupIds,
+          (chunk) =>
+            supabase
+              .from("patient_records")
+              .select("id, patient_type")
+              .in("id", chunk)
+        ),
+      ])
 
-    for (const patient of patients) {
-      typeByPatient.set(patient.id, patient.patient_type ?? "student")
-    }
-    for (const record of records) {
-      if (!typeByPatient.has(record.id)) {
-        typeByPatient.set(record.id, record.patient_type ?? "student")
+      for (const patient of patients) {
+        typeByPatient.set(patient.id, patient.patient_type ?? "student")
+      }
+      for (const record of records) {
+        if (!typeByPatient.has(record.id)) {
+          typeByPatient.set(record.id, record.patient_type ?? "student")
+        }
       }
     }
 
