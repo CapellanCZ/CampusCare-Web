@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useOptionalStaffAccess } from "@/components/staff-access-provider"
 import {
-  loadHeaderInboxAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/features/settings/actions"
@@ -143,11 +142,30 @@ function HeaderNotificationsInbox() {
           Boolean(options?.refreshPrefs) || getSessionNotifyPrefs() == null
 
         try {
-          const result = await loadHeaderInboxAction({
-            includePrefs: needPrefs,
-          })
+          const response = await fetch(
+            `/api/staff/notifications${needPrefs ? "?includePrefs=1" : ""}`,
+            {
+              method: "GET",
+              credentials: "same-origin",
+              cache: "no-store",
+              headers: { Accept: "application/json" },
+            }
+          )
+          const result = (await response.json()) as
+            | {
+                ok: true
+                data: {
+                  notifications: HeaderStaffNotification[]
+                  preferences: {
+                    notifyConsultationRequests: boolean
+                    notifyQueue: boolean
+                    notifyAnnouncements: boolean
+                  } | null
+                }
+              }
+            | { ok: false; error: string }
 
-          if (result.ok && result.data.preferences) {
+          if (response.ok && result.ok && result.data.preferences) {
             saveSessionNotifyPrefs({
               notifyConsultationRequests:
                 result.data.preferences.notifyConsultationRequests,
@@ -158,7 +176,7 @@ function HeaderNotificationsInbox() {
 
           const preferences = getSessionNotifyPrefsOrDefault()
 
-          if (result.ok) {
+          if (response.ok && result.ok) {
             // Supabase is source of truth — empty inbox stays empty.
             setUsingFallback(false)
             applyInbox(

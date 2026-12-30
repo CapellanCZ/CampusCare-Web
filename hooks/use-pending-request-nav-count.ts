@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useOptionalStaffAccess } from "@/components/staff-access-provider"
-import { fetchConsultationRequestStatsAction } from "@/features/requests/actions"
 import {
   getCachedRequests,
   REQUESTS_STATS_EVENT,
@@ -20,8 +19,19 @@ let inflightPendingCount: Promise<number | null> | null = null
 
 function fetchPendingCountOnce(): Promise<number | null> {
   if (inflightPendingCount) return inflightPendingCount
-  const request = fetchConsultationRequestStatsAction()
-    .then((result) => (result.ok ? (result.data.pending ?? 0) : null))
+  const request = fetch("/api/staff/requests/stats", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  })
+    .then(async (response) => {
+      if (!response.ok) return null
+      const result = (await response.json()) as
+        | { ok: true; data: { pending?: number } }
+        | { ok: false; error: string }
+      return result.ok ? (result.data.pending ?? 0) : null
+    })
     .catch(() => null)
     .finally(() => {
       if (inflightPendingCount === request) inflightPendingCount = null

@@ -1,12 +1,11 @@
 "use client"
 
 /**
- * Single-flight client loader for duty/break status.
+ * Single-flight client loader for duty/break status via readable JSON endpoint.
  * DutyStatusProvider and BreakModeProvider both need the same payload —
- * without this, every mount and DUTY_REFRESH_EVENT doubles server work.
+ * coalesces concurrent callers and reuses fresh session cache on soft navigations.
  */
 
-import { loadMyBreakBundle } from "@/features/availability/actions/availability"
 import {
   getSessionBreakBundle,
   saveSessionBreakBundle,
@@ -28,18 +27,34 @@ const EMPTY_BUNDLE: SessionBreakBundle = {
 let inflight: Promise<SessionBreakBundle> | null = null
 
 /** Always coalesces concurrent callers into one server round-trip. */
-export async function loadBreakBundleOnce(): Promise<SessionBreakBundle> {
+export async function loadBreakBundleOnce(options?: {
+  force?: boolean
+}): Promise<SessionBreakBundle> {
+  if (!options?.force) {
+    const cached = getSessionBreakBundle()
+    if (cached) return cached
+  }
+
   if (inflight) return inflight
 
-  const request = loadMyBreakBundle()
-    .then((bundle) => {
-      saveSessionBreakBundle(bundle)
-      return bundle
+  const request = fetch("/api/staff/duty", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  })
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const payload = (await response.json()) as
+        | { ok: true; data: SessionBreakBundle }
+        | { ok: false; error: string }
+      if (!payload.ok) throw new Error(payload.error)
+      saveSessionBreakBundle(payload.data)
+      return payload.data
     })
     .catch((error) => {
-      // Avoid unhandledRejection when the flight payload is interrupted
-      // (auth blip, stale Fast Refresh, etc.). Prefer last good session cache.
-      console.warn("[duty] loadMyBreakBundle failed", error)
+      // Avoid unhandledRejection when interrupted. Prefer last good session cache.
+      console.warn("[duty] /api/staff/duty failed", error)
       return getSessionBreakBundle() ?? EMPTY_BUNDLE
     })
     .finally(() => {

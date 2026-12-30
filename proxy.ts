@@ -61,12 +61,14 @@ export async function proxy(request: NextRequest) {
   // "An unexpected response was received from the server."
   // Let actions run; they already return { ok: false } when unauthenticated.
   const isServerAction = request.headers.has("next-action")
+  const isApiRoute = pathname.startsWith("/api/")
 
   // Fast path: no Supabase, no auth graph — return immediately.
-  // Server Actions authenticate and refresh cookies directly inside each action
-  // via getStaffAccess(); running updateSession here doubled auth latency on every POST.
+  // Server Actions and /api/* Route Handlers authenticate directly via getStaffAccess();
+  // running updateSession here doubled auth latency on every POST/API request.
   if (
     isServerAction ||
+    isApiRoute ||
     isPublicDisplay ||
     isPublicMarketing ||
     (isLogin && !hasAuthCookie) ||

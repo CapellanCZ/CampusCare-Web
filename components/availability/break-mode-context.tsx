@@ -87,7 +87,7 @@ export function BreakModeProvider({
 
   const refresh = useCallback(() => {
     if (!canClinic && !canStaff) return
-    void loadBreakBundleOnce().then((bundle) => {
+    void loadBreakBundleOnce({ force: true }).then((bundle) => {
       setClinicBreakState(bundle.clinicBreak)
       setStaffBreakState(bundle.staffBreak)
       setDutyStatus(bundle.dutyStatus)

@@ -61,7 +61,7 @@ export function DutyStatusProvider({
 
   const refresh = useCallback(() => {
     if (!clinical) return
-    void loadBreakBundleOnce().then((bundle) => {
+    void loadBreakBundleOnce({ force: true }).then((bundle) => {
       setDutyStatus(bundle.dutyStatus)
     })
   }, [clinical])
