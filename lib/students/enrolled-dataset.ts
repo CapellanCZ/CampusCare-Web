@@ -24,6 +24,7 @@ type DatasetCache = {
 }
 
 let cache: DatasetCache | null = null
+let inflightDatasetLoad: Promise<DatasetCache> | null = null
 
 async function fetchStorageUpdatedAt(
   admin: ReturnType<typeof createAdminClient>
@@ -104,33 +105,48 @@ async function getDatasetCache(): Promise<DatasetCache> {
     return cache
   }
 
-  // Soft invalidate when Storage updated_at changes
-  if (cache) {
-    try {
-      const admin = createAdminClient()
-      const updatedAt = await fetchStorageUpdatedAt(admin)
-      if (
-        updatedAt &&
-        cache.storageUpdatedAt &&
-        updatedAt === cache.storageUpdatedAt &&
-        now - cache.loadedAt < ENROLLED_DATASET_CACHE_TTL_MS * 2
-      ) {
-        cache.loadedAt = now
-        return cache
-      }
-    } catch {
-      // Fall through to full download
-    }
+  // Coalesce concurrent cold-cache callers so the Excel workbook is only
+  // downloaded and parsed once.
+  if (inflightDatasetLoad) {
+    return inflightDatasetLoad
   }
 
-  const parsed = await downloadAndParse()
-  cache = {
-    loadedAt: now,
-    storageUpdatedAt: parsed.storageUpdatedAt,
-    byId: parsed.byId,
-    list: parsed.list,
-  }
-  return cache
+  const load = (async (): Promise<DatasetCache> => {
+    // Soft invalidate when Storage updated_at changes
+    if (cache) {
+      try {
+        const admin = createAdminClient()
+        const updatedAt = await fetchStorageUpdatedAt(admin)
+        if (
+          updatedAt &&
+          cache.storageUpdatedAt &&
+          updatedAt === cache.storageUpdatedAt &&
+          now - cache.loadedAt < ENROLLED_DATASET_CACHE_TTL_MS * 2
+        ) {
+          cache.loadedAt = now
+          return cache
+        }
+      } catch {
+        // Fall through to full download
+      }
+    }
+
+    const parsed = await downloadAndParse()
+    cache = {
+      loadedAt: Date.now(),
+      storageUpdatedAt: parsed.storageUpdatedAt,
+      byId: parsed.byId,
+      list: parsed.list,
+    }
+    return cache
+  })().finally(() => {
+    if (inflightDatasetLoad === load) {
+      inflightDatasetLoad = null
+    }
+  })
+
+  inflightDatasetLoad = load
+  return load
 }
 
 export async function listEnrolledStudents(): Promise<EnrolledStudent[]> {

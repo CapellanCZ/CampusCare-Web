@@ -12,7 +12,9 @@ import {
   searchMedicalCertificates,
   updateMedicalCertificate,
 } from "@/services/medicalCertificates"
+import { getMedicalDocuments } from "@/services/medicalDocuments"
 import type { StaffAccess } from "@/lib/auth/types"
+import type { MedicalDocumentListResult } from "@/types/medicalDocument"
 import {
   MedicalCertificateServiceError,
   type CreateMedicalCertificateInput,
@@ -222,6 +224,36 @@ export async function deleteMedicalCertificateAction(
   try {
     await deleteMedicalCertificate(id)
     return { ok: true, data: { id } }
+  } catch (error) {
+    return toErrorResult(error)
+  }
+}
+
+/** Single-flight cold-load bundle: one auth check + parallel documents list & stats. */
+export async function loadCertificatesPageAction(
+  pageSize = 10
+): Promise<
+  MedicalCertificateActionResult<{
+    list: MedicalDocumentListResult
+    stats: MedicalCertificateStats
+  }>
+> {
+  const auth = await requireCertificateAccess(false)
+  if (!auth.ok) return auth
+  try {
+    const issuedBy = issuerScopeUserId(auth.access)
+    const [list, stats] = await Promise.all([
+      getMedicalDocuments({
+        query: "",
+        page: 1,
+        pageSize,
+        documentType: "all",
+        status: "all",
+        ...(issuedBy ? { issuedBy } : {}),
+      }),
+      getMedicalCertificateStats(issuedBy ?? undefined),
+    ])
+    return { ok: true, data: { list, stats } }
   } catch (error) {
     return toErrorResult(error)
   }

@@ -15,25 +15,62 @@ export type ClinicCapacityRow = {
   maxDailySlots: number
 }
 
+const CLINIC_CAPACITY_CACHE_TTL_MS = 60_000
+const clinicCapacityCache = new Map<
+  string,
+  { rows: ClinicCapacityRow[]; savedAt: number }
+>()
+const clinicCapacityInflight = new Map<string, Promise<ClinicCapacityRow[]>>()
+
+/** Clear cached daily slot capacities after admin/nurse updates. */
+export function invalidateClinicCapacitiesCache(clinicId?: string) {
+  if (!clinicId) {
+    clinicCapacityCache.clear()
+    clinicCapacityInflight.clear()
+    return
+  }
+  clinicCapacityCache.delete(clinicId)
+  clinicCapacityInflight.delete(clinicId)
+}
+
 export async function getClinicCapacities(
   clinicId: string = CAMPUS_CLINIC_ID,
   client?: SupabaseClient
 ): Promise<ClinicCapacityRow[]> {
-  const supabase = client ?? (await createClient())
-  const { data, error } = await supabase
-    .from("clinic_consultation_capacity")
-    .select("clinic_id, provider_type, max_daily_slots")
-    .eq("clinic_id", clinicId)
+  const cached = clinicCapacityCache.get(clinicId)
+  if (cached && Date.now() - cached.savedAt < CLINIC_CAPACITY_CACHE_TTL_MS) {
+    return cached.rows
+  }
 
-  if (error) throw error
+  const pending = clinicCapacityInflight.get(clinicId)
+  if (pending) return pending
 
-  return (data ?? [])
-    .filter((row) => isConsultationProviderType(row.provider_type))
-    .map((row) => ({
-      clinicId: row.clinic_id as string,
-      providerType: row.provider_type as ConsultationProviderType,
-      maxDailySlots: Number(row.max_daily_slots) || 20,
-    }))
+  const request = (async () => {
+    const supabase = client ?? (await createClient())
+    const { data, error } = await supabase
+      .from("clinic_consultation_capacity")
+      .select("clinic_id, provider_type, max_daily_slots")
+      .eq("clinic_id", clinicId)
+
+    if (error) throw error
+
+    const rows = (data ?? [])
+      .filter((row) => isConsultationProviderType(row.provider_type))
+      .map((row) => ({
+        clinicId: row.clinic_id as string,
+        providerType: row.provider_type as ConsultationProviderType,
+        maxDailySlots: Number(row.max_daily_slots) || 20,
+      }))
+    clinicCapacityCache.set(clinicId, { rows, savedAt: Date.now() })
+    return rows
+  })().finally(() => {
+    if (clinicCapacityInflight.get(clinicId) === request) {
+      clinicCapacityInflight.delete(clinicId)
+    }
+  })
+
+  clinicCapacityInflight.set(clinicId, request)
+  return request
 }
 
 export async function getMaxDailySlots(
@@ -67,6 +104,7 @@ export async function upsertClinicCapacity(input: {
     { onConflict: "clinic_id,provider_type" }
   )
   if (error) throw error
+  invalidateClinicCapacitiesCache(clinicId)
 }
 
 /** Statuses that hold a daily capacity slot before/after nurse approve. */

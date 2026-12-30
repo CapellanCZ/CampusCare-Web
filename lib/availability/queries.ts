@@ -95,21 +95,58 @@ function mapBreak(row: {
   return status
 }
 
+const CLINIC_HOURS_CACHE_TTL_MS = 60_000
+const clinicHoursCache = new Map<
+  string,
+  { rows: ClinicOfficeHour[]; savedAt: number }
+>()
+const clinicHoursInflight = new Map<string, Promise<ClinicOfficeHour[]>>()
+
+/** Clear cached clinic office hours after admin updates. */
+export function invalidateClinicHoursCache(clinicId?: string) {
+  if (!clinicId) {
+    clinicHoursCache.clear()
+    clinicHoursInflight.clear()
+    return
+  }
+  clinicHoursCache.delete(clinicId)
+  clinicHoursInflight.delete(clinicId)
+}
+
 export async function getClinicHours(
   client?: SupabaseClient,
   clinicId: string = CAMPUS_CLINIC_ID
 ): Promise<ClinicOfficeHour[]> {
-  const supabase = client ?? (await createClient())
-  const { data, error } = await supabase
-    .from("clinic_office_hours")
-    .select(
-      "id, clinic_id, day_of_week, start_time, end_time, is_closed, timezone"
-    )
-    .eq("clinic_id", clinicId)
-    .order("day_of_week", { ascending: true })
+  const cached = clinicHoursCache.get(clinicId)
+  if (cached && Date.now() - cached.savedAt < CLINIC_HOURS_CACHE_TTL_MS) {
+    return cached.rows
+  }
 
-  if (error) throw error
-  return (data ?? []).map(mapHour)
+  const pending = clinicHoursInflight.get(clinicId)
+  if (pending) return pending
+
+  const request = (async () => {
+    const supabase = client ?? (await createClient())
+    const { data, error } = await supabase
+      .from("clinic_office_hours")
+      .select(
+        "id, clinic_id, day_of_week, start_time, end_time, is_closed, timezone"
+      )
+      .eq("clinic_id", clinicId)
+      .order("day_of_week", { ascending: true })
+
+    if (error) throw error
+    const rows = (data ?? []).map(mapHour)
+    clinicHoursCache.set(clinicId, { rows, savedAt: Date.now() })
+    return rows
+  })().finally(() => {
+    if (clinicHoursInflight.get(clinicId) === request) {
+      clinicHoursInflight.delete(clinicId)
+    }
+  })
+
+  clinicHoursInflight.set(clinicId, request)
+  return request
 }
 
 export async function getClinicBreakStatus(

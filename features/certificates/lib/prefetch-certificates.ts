@@ -1,7 +1,6 @@
 "use client"
 
-import { fetchMedicalCertificateStatsAction } from "@/features/certificates/actions"
-import { fetchMedicalDocumentsAction } from "@/features/medical-documents/actions"
+import { loadCertificatesPageAction } from "@/features/certificates/actions"
 import type { ClinicDesignation } from "@/lib/auth/types"
 import {
   certificatesCacheKey,
@@ -39,19 +38,9 @@ export async function loadCertificatesBundle(
   return staffCacheLoad(
     certificatesCacheKey(role),
     async () => {
-      const [listResult, statsResult] = await Promise.all([
-        fetchMedicalDocumentsAction({
-          query: "",
-          page: 1,
-          pageSize: PAGE_SIZE,
-          documentType: "all",
-          status: "all",
-        }),
-        fetchMedicalCertificateStatsAction(),
-      ])
-      if (!listResult.ok) throw new Error(listResult.error)
-      if (!statsResult.ok) throw new Error(statsResult.error)
-      return { list: listResult.data, stats: statsResult.data }
+      const result = await loadCertificatesPageAction(PAGE_SIZE)
+      if (!result.ok) throw new Error(result.error)
+      return result.data
     },
     options
   )

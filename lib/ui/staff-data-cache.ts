@@ -1,6 +1,7 @@
 /**
  * Session-scoped in-memory cache for staff list/detail payloads.
- * Survives client navigations so revisits / prefetched dialogs paint instantly.
+ * Survives client navigations so revisits paint instantly while enforcing
+ * user-scoped isolation, per-module TTLs, and single-flight deduplication.
  */
 
 type CacheEntry<T> = {
@@ -10,15 +11,56 @@ type CacheEntry<T> = {
 
 const store = new Map<string, CacheEntry<unknown>>()
 const inflight = new Map<string, Promise<unknown>>()
+let activeOwnerUserId: string | null = null
 
-const DEFAULT_TTL_MS = 5 * 60 * 1000
-/** Fresh enough to skip a mount soft-revalidate (realtime still refreshes). */
+const DEFAULT_TTL_MS = 3 * 60 * 1000
+/** Default soft TTL when a key does not match a module policy. */
 export const STAFF_CACHE_SOFT_TTL_MS = 30_000
 
-export function staffCacheGet<T>(key: string, ttlMs = DEFAULT_TTL_MS): T | null {
+/**
+ * Per-module freshness policy:
+ * - Dynamic clinical queues/requests/consultations use short TTLs to avoid stale state.
+ * - Slower-changing directory/documents/announcements use bounded multi-minute TTLs.
+ */
+const MODULE_TTL_POLICY: Record<string, { softTtlMs: number; maxTtlMs: number }> = {
+  queue: { softTtlMs: 10_000, maxTtlMs: 45_000 },
+  requests: { softTtlMs: 15_000, maxTtlMs: 60_000 },
+  consultations: { softTtlMs: 15_000, maxTtlMs: 60_000 },
+  dashboard: { softTtlMs: 20_000, maxTtlMs: 90_000 },
+  patients: { softTtlMs: 30_000, maxTtlMs: 180_000 },
+  certificates: { softTtlMs: 30_000, maxTtlMs: 180_000 },
+  announcements: { softTtlMs: 30_000, maxTtlMs: 300_000 },
+  "patient-history": { softTtlMs: 20_000, maxTtlMs: 120_000 },
+}
+
+function policyForKey(key: string): { softTtlMs: number; maxTtlMs: number } {
+  const prefix = key.split(":")[0] ?? ""
+  return (
+    MODULE_TTL_POLICY[prefix] ?? {
+      softTtlMs: STAFF_CACHE_SOFT_TTL_MS,
+      maxTtlMs: DEFAULT_TTL_MS,
+    }
+  )
+}
+
+/**
+ * Bind the client cache to the signed-in userId.
+ * Switching accounts (or clearing on sign-out) immediately wipes cached data
+ * and in-flight entries so shared clinic PCs never leak data across users.
+ */
+export function syncStaffCacheOwner(userId: string | null): boolean {
+  if (activeOwnerUserId === userId) return false
+  activeOwnerUserId = userId
+  store.clear()
+  inflight.clear()
+  return true
+}
+
+export function staffCacheGet<T>(key: string, ttlMs?: number): T | null {
   const entry = store.get(key)
   if (!entry) return null
-  if (Date.now() - entry.savedAt > ttlMs) {
+  const limit = ttlMs ?? policyForKey(key).maxTtlMs
+  if (Date.now() - entry.savedAt > limit) {
     store.delete(key)
     return null
   }
@@ -26,14 +68,12 @@ export function staffCacheGet<T>(key: string, ttlMs = DEFAULT_TTL_MS): T | null 
 }
 
 /** Age of a cache entry in ms, or null when missing / expired under ttl. */
-export function staffCacheAgeMs(
-  key: string,
-  ttlMs = DEFAULT_TTL_MS
-): number | null {
+export function staffCacheAgeMs(key: string, ttlMs?: number): number | null {
   const entry = store.get(key)
   if (!entry) return null
+  const limit = ttlMs ?? policyForKey(key).maxTtlMs
   const age = Date.now() - entry.savedAt
-  if (age > ttlMs) {
+  if (age > limit) {
     store.delete(key)
     return null
   }
@@ -41,12 +81,10 @@ export function staffCacheAgeMs(
 }
 
 /** True when cache hit is fresh enough to skip forced remount refetch. */
-export function staffCacheIsFresh(
-  key: string,
-  softTtlMs = STAFF_CACHE_SOFT_TTL_MS
-): boolean {
+export function staffCacheIsFresh(key: string, softTtlMs?: number): boolean {
   const age = staffCacheAgeMs(key)
-  return age != null && age < softTtlMs
+  const limit = softTtlMs ?? policyForKey(key).softTtlMs
+  return age != null && age < limit
 }
 
 export function staffCacheSet<T>(key: string, data: T): void {
@@ -67,7 +105,7 @@ export function staffCacheInvalidate(prefix?: string): void {
   }
 }
 
-/** Dedupe concurrent fetches; always refresh the cache on success. */
+/** Dedupe concurrent fetches (including forced refreshes); always refresh cache on success. */
 export async function staffCacheLoad<T>(
   key: string,
   loader: () => Promise<T>,
@@ -76,18 +114,25 @@ export async function staffCacheLoad<T>(
   if (!options?.force) {
     const cached = staffCacheGet<T>(key, options?.ttlMs)
     if (cached != null) return cached
-
-    const pending = inflight.get(key)
-    if (pending) return pending as Promise<T>
   }
 
+  // Always coalesce simultaneous in-flight requests for the same key.
+  const pending = inflight.get(key)
+  if (pending) return pending as Promise<T>
+
+  const ownerAtStart = activeOwnerUserId
   const request = loader()
     .then((data) => {
-      staffCacheSet(key, data)
+      // Drop stale responses if the signed-in user changed mid-flight.
+      if (activeOwnerUserId === ownerAtStart) {
+        staffCacheSet(key, data)
+      }
       return data
     })
     .finally(() => {
-      inflight.delete(key)
+      if (inflight.get(key) === request) {
+        inflight.delete(key)
+      }
     })
 
   inflight.set(key, request)

@@ -146,6 +146,35 @@ export async function fetchPatientRecordsAction(
   }
 }
 
+/** Single-flight cold-load bundle: one auth check + parallel list and stats queries. */
+export async function loadPatientsPageAction(
+  pageSize = 20
+): Promise<
+  PatientRecordActionResult<{
+    list: PatientRecordListResult
+    stats: PatientRecordStats
+  }>
+> {
+  const auth = await requirePatientAccess("patients.search")
+  if (!auth.ok) return auth
+  try {
+    const [list, stats] = await Promise.all([
+      listDirectoryPatientRecords({
+        query: "",
+        page: 1,
+        pageSize,
+        patientType: "all",
+        sortBy: "patient",
+        sortDir: "asc",
+      }),
+      getDirectoryPatientRecordStats(),
+    ])
+    return { ok: true, data: { list, stats } }
+  } catch (error) {
+    return toErrorResult(error)
+  }
+}
+
 export async function searchPatientRecordsAction(
   query: string,
   params: Omit<PatientRecordListParams, "query"> = {}

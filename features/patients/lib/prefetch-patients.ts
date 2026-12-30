@@ -1,9 +1,6 @@
 "use client"
 
-import {
-  fetchPatientRecordStatsAction,
-  searchPatientRecordsAction,
-} from "@/features/patients/actions"
+import { loadPatientsPageAction } from "@/features/patients/actions"
 import type { ClinicDesignation } from "@/lib/auth/types"
 import {
   patientsCacheKey,
@@ -43,19 +40,9 @@ export async function loadPatientsBundle(
   return staffCacheLoad(
     patientsCacheKey(role),
     async () => {
-      const [listResult, statsResult] = await Promise.all([
-        searchPatientRecordsAction("", {
-          page: 1,
-          pageSize: PAGE_SIZE,
-          patientType: "all",
-          sortBy: "patient",
-          sortDir: "asc",
-        }),
-        fetchPatientRecordStatsAction(),
-      ])
-      if (!listResult.ok) throw new Error(listResult.error)
-      if (!statsResult.ok) throw new Error(statsResult.error)
-      return { list: listResult.data, stats: statsResult.data }
+      const result = await loadPatientsPageAction(PAGE_SIZE)
+      if (!result.ok) throw new Error(result.error)
+      return result.data
     },
     options
   )

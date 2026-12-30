@@ -1,10 +1,6 @@
 "use client"
 
-import {
-  fetchConsultationStatsAction,
-  listConsultationFilterOptionsAction,
-  searchConsultationsAction,
-} from "@/features/consultations/actions"
+import { loadConsultationsPageAction } from "@/features/consultations/actions"
 import {
   consultationsCacheKey,
   staffCacheGet,
@@ -26,12 +22,6 @@ export type ConsultationsPageBundle = {
 
 const PAGE_SIZE = 20
 
-function defaultStation(role: ClinicDesignation): string {
-  if (role === "dentist") return "dentist"
-  if (role === "physician") return "physician"
-  return "all"
-}
-
 export function getCachedConsultations(
   role: ClinicDesignation
 ): ConsultationsPageBundle | null {
@@ -52,28 +42,9 @@ export async function loadConsultationsBundle(
   return staffCacheLoad(
     consultationsCacheKey(role),
     async () => {
-      const [listResult, statsResult, optionsResult] = await Promise.all([
-        searchConsultationsAction("", {
-          page: 1,
-          pageSize: PAGE_SIZE,
-          status: "all",
-          provider: "all",
-          station: defaultStation(role),
-          consultationDate: "all",
-        }),
-        fetchConsultationStatsAction(),
-        listConsultationFilterOptionsAction(),
-      ])
-
-      if (!listResult.ok) throw new Error(listResult.error)
-      if (!statsResult.ok) throw new Error(statsResult.error)
-
-      return {
-        list: listResult.data,
-        stats: statsResult.data,
-        providers: optionsResult.ok ? optionsResult.data.providers : [],
-        stations: optionsResult.ok ? optionsResult.data.stations : [],
-      }
+      const result = await loadConsultationsPageAction(PAGE_SIZE)
+      if (!result.ok) throw new Error(result.error)
+      return result.data
     },
     options
   )

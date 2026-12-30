@@ -12,6 +12,7 @@ import {
   getClinicHours,
   getStaffBreakStatus,
   getStaffWeeklyHours,
+  invalidateClinicHoursCache,
   listStaffForHoursEditor,
 } from "@/lib/availability/queries"
 import {
@@ -322,6 +323,7 @@ export async function upsertClinicHoursDay(input: {
   )
 
   if (error) return { ok: false, error: error.message }
+  invalidateClinicHoursCache(CAMPUS_CLINIC_ID)
   revalidateAvailability()
   return { ok: true, message: "Clinic hours saved." }
 }

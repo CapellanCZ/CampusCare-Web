@@ -212,3 +212,64 @@ export async function listConsultationFilterOptionsAction(): Promise<
     return toErrorResult(error)
   }
 }
+
+/** Single-flight cold-load bundle: one auth check + parallel list, stats, and filter options. */
+export async function loadConsultationsPageAction(
+  pageSize = 20
+): Promise<
+  ConsultationActionResult<{
+    list: ConsultationListResult
+    stats: ConsultationStats
+    providers: string[]
+    stations: string[]
+  }>
+> {
+  const auth = await requireConsultationAccess("consultations.cards")
+  if (!auth.ok) return auth
+  try {
+    const role = auth.access.primaryRole
+    const isClinician = role === "physician" || role === "dentist"
+    const defaultStation =
+      role === "dentist" ? "dentist" : role === "physician" ? "physician" : "all"
+
+    const [list, stats, options] = await Promise.all([
+      isClinician
+        ? getConsultationsForClinician(role, {
+            query: "",
+            page: 1,
+            pageSize,
+            status: "all",
+            provider: "all",
+            station: defaultStation,
+            consultationDate: "all",
+          })
+        : searchConsultations("", {
+            page: 1,
+            pageSize,
+            status: "all",
+            provider: "all",
+            station: defaultStation,
+            consultationDate: "all",
+          }),
+      isClinician
+        ? getConsultationStatsForClinician(role)
+        : getConsultationStats(),
+      listConsultationFilterOptions().catch(() => ({
+        providers: [] as string[],
+        stations: [] as string[],
+      })),
+    ])
+
+    return {
+      ok: true,
+      data: {
+        list,
+        stats,
+        providers: options.providers,
+        stations: options.stations,
+      },
+    }
+  } catch (error) {
+    return toErrorResult(error)
+  }
+}
