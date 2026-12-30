@@ -19,8 +19,6 @@ import type { StaffAccess } from "@/lib/auth/types"
 import { exportReportTitle } from "@/features/reports/lib/report-scope"
 import { designationLabel } from "@/lib/health/roles"
 import type { AnnouncementListResult } from "@/types/announcement"
-import { useStaffRealtimeRefresh } from "@/hooks/use-staff-realtime-refresh"
-import { STAFF_REALTIME_TABLES } from "@/lib/health/realtime"
 
 const STATUS_OPTIONS = ["Waiting", "Ongoing", "Completed"]
 
@@ -78,25 +76,6 @@ function ClinicalReportsAnalyticsPage({
   const [bundleSource, setBundleSource] = useState(initialBundle)
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(initialBundle.error ?? null)
-
-  // Debounced lightly — reports don't need sub-second freshness.
-  useStaffRealtimeRefresh(
-    `staff-reports-${d}`,
-    STAFF_REALTIME_TABLES.reports,
-    () => {
-      startTransition(async () => {
-        const result = await fetchReportsBundleAction(d, filters)
-        if (!result.ok) {
-          setError(result.error)
-          return
-        }
-        setError(null)
-        setBundleSource(result.data)
-        setFilters(result.data.filters)
-      })
-    },
-    2500
-  )
 
   useEffect(() => {
     setBundleSource(initialBundle)

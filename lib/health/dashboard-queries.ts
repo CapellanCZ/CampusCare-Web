@@ -13,24 +13,11 @@ import type { DashboardKpis, QueueTicketRow } from "@/lib/health/types"
 import { stationForDesignation } from "@/lib/health/roles"
 import type { RoleDashboardSummary } from "@/lib/health/dashboard-summary-types"
 
-export async function getDashboardBundle(designation: ClinicDesignation) {
-  // Admin ops home never shows live queue / named tickets — skip queue hydration.
-  if (designation === "admin") {
-    const emptyStats = computeQueueStats([])
-    const kpis = await buildKpis("admin", [], [], emptyStats)
-    return {
-      tickets: [] as QueueTicketRow[],
-      allTickets: [] as QueueTicketRow[],
-      stats: emptyStats,
-      boards: [],
-      activity: [],
-      recent: [],
-      kpis,
-    }
-  }
-
+export async function buildDashboardBundleFromTickets(
+  designation: ClinicDesignation,
+  allTickets: QueueTicketRow[]
+) {
   const stationFilter = stationForDesignation(designation)
-  const allTickets = await getTodayQueueTickets()
   const scoped =
     designation === "physician" || designation === "dentist"
       ? allTickets.filter((t) => t.station === stationFilter)
@@ -56,6 +43,26 @@ export async function getDashboardBundle(designation: ClinicDesignation) {
     recent,
     kpis,
   }
+}
+
+export async function getDashboardBundle(designation: ClinicDesignation) {
+  // Admin ops home never shows live queue / named tickets — skip queue hydration.
+  if (designation === "admin") {
+    const emptyStats = computeQueueStats([])
+    const kpis = await buildKpis("admin", [], [], emptyStats)
+    return {
+      tickets: [] as QueueTicketRow[],
+      allTickets: [] as QueueTicketRow[],
+      stats: emptyStats,
+      boards: [],
+      activity: [],
+      recent: [],
+      kpis,
+    }
+  }
+
+  const allTickets = await getTodayQueueTickets()
+  return buildDashboardBundleFromTickets(designation, allTickets)
 }
 
 /** Enrich KPI cards with summary module counts after loadRoleDashboardSummary. */
@@ -200,6 +207,12 @@ async function buildKpis(
     }
   }
 
+  // Dentist KPIs are rebuilt completely in enrichDashboardKpis from tickets +
+  // summary.consultationStats + summary.schedule — skip redundant DB counts.
+  if (designation === "dentist") {
+    return { cards: [] }
+  }
+
   const supabase = await createClient()
   const { startIso, endIso } = manilaDayBounds()
 
@@ -215,8 +228,19 @@ async function buildKpis(
     }
   }
 
-  const [consultCount, certCount, announcementCount, appointmentCount] =
-    await Promise.all([
+  const patientsToday = new Set(
+    scoped.map((t) => t.studentId).filter(Boolean)
+  ).size
+
+  const current = scoped.find(
+    (t) => t.status === "called" || t.status === "ongoing"
+  )
+
+  if (designation === "admin") {
+    void patientsToday
+    void all
+    void stats
+    const [consultCount, certCount, announcementCount] = await Promise.all([
       safeCount(() =>
         supabase
           .from("consultations")
@@ -237,28 +261,7 @@ async function buildKpis(
           .select("id", { count: "exact", head: true })
           .eq("status", "published")
       ),
-      safeCount(() =>
-        supabase
-          .from("health_appointments")
-          .select("id", { count: "exact", head: true })
-          .gte("created_at", startIso)
-          .lte("created_at", endIso)
-      ),
     ])
-
-  const patientsToday = new Set(
-    scoped.map((t) => t.studentId).filter(Boolean)
-  ).size
-
-  const current = scoped.find(
-    (t) => t.status === "called" || t.status === "ongoing"
-  )
-
-  if (designation === "admin") {
-    void patientsToday
-    void appointmentCount
-    void all
-    void stats
     return {
       cards: [
         {
@@ -283,13 +286,22 @@ async function buildKpis(
     }
   }
 
-  const roleLabel = designation === "dentist" ? "Dental" : "Clinic"
+  // Physician only needs today's cert count here — skip unused consult/announcement/appointment counts.
+  const certCount = await safeCount(() =>
+    supabase
+      .from("medical_certificates")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", startIso)
+      .lte("created_at", endIso)
+  )
+
+  const roleLabel = "Clinic"
 
   return {
     cards: [
       {
         key: "patients",
-        label: designation === "dentist" ? "Dental patients today" : "Patients today",
+        label: "Patients today",
         value: String(patientsToday || scoped.length),
         description: `${roleLabel} visits`,
       },
@@ -310,19 +322,13 @@ async function buildKpis(
       },
       {
         key: "completed",
-        label:
-          designation === "dentist"
-            ? "Completed dental consultations"
-            : "Completed consultations",
+        label: "Completed consultations",
         value: String(stats.completedToday),
         description: "Finished today",
       },
       {
         key: "certs",
-        label:
-          designation === "dentist"
-            ? "Dental certificates issued"
-            : "Medical certificates issued today",
+        label: "Medical certificates issued today",
         value: String(certCount),
         description: "Issued today",
       },

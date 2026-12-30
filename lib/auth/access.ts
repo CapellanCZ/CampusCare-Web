@@ -45,19 +45,56 @@ function displayName(profile: ProfileRow) {
 
 async function loadStaffAccess(): Promise<StaffAccess | null> {
   const supabase = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
 
-  if (isStaleRefreshTokenError(authError)) {
-    await supabase.auth.signOut({ scope: "local" })
-    return null
+  let userId: string | null = null
+  let userEmail: string | null = null
+  let userMetadata: Record<string, unknown> | null = null
+
+  // Fast path: local JWT verification via getClaims() avoids a remote
+  // /auth/v1/user round-trip on every RSC, API route, and Server Action.
+  // Falls back to getUser() if claims are unavailable or near expiry.
+  try {
+    const claimsResult = await supabase.auth.getClaims()
+    const claims = claimsResult.data?.claims
+    if (
+      !claimsResult.error &&
+      claims &&
+      typeof claims.sub === "string" &&
+      claims.sub.length > 0
+    ) {
+      const exp = typeof claims.exp === "number" ? claims.exp : 0
+      const nowSec = Math.floor(Date.now() / 1000)
+      if (exp > nowSec + 30) {
+        userId = claims.sub
+        userEmail = typeof claims.email === "string" ? claims.email : null
+        userMetadata =
+          claims.user_metadata && typeof claims.user_metadata === "object"
+            ? (claims.user_metadata as Record<string, unknown>)
+            : null
+      }
+    }
+  } catch {
+    // Fall through to remote getUser() verification.
   }
 
-  if (!user) return null
+  if (!userId) {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
 
-  const cachedProfile = profileCache.get(user.id)
+    if (isStaleRefreshTokenError(authError)) {
+      await supabase.auth.signOut({ scope: "local" })
+      return null
+    }
+
+    if (!user) return null
+    userId = user.id
+    userEmail = user.email ?? null
+    userMetadata = (user.user_metadata as Record<string, unknown> | null) ?? null
+  }
+
+  const cachedProfile = profileCache.get(userId)
   let row: ProfileRow | null =
     cachedProfile && Date.now() - cachedProfile.savedAt < PROFILE_CACHE_TTL_MS
       ? cachedProfile.row
@@ -67,14 +104,14 @@ async function loadStaffAccess(): Promise<StaffAccess | null> {
     const { data: profile, error } = await supabase
       .from("users")
       .select("id, email, full_name, avatar_url, primary_role, is_active")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle()
 
     if (error || !profile) {
       return null
     }
     row = profile as ProfileRow
-    profileCache.set(user.id, { row, savedAt: Date.now() })
+    profileCache.set(userId, { row, savedAt: Date.now() })
   }
 
   if (!canUseWebApp(row)) {
@@ -94,7 +131,7 @@ async function loadStaffAccess(): Promise<StaffAccess | null> {
     const gate = await decodeStaffAccessGate(
       jar.get(STAFF_ACCESS_GATE_COOKIE)?.value
     )
-    if (gate && gate.u === user.id && gate.r === clinicRole) {
+    if (gate && gate.u === userId && gate.r === clinicRole) {
       hasClinicMembership = gate.m === 1
     }
   } catch {
@@ -104,7 +141,7 @@ async function loadStaffAccess(): Promise<StaffAccess | null> {
   if (hasClinicMembership == null) {
     hasClinicMembership = await hasCampusAccess(
       supabase,
-      user.id,
+      userId,
       row.primary_role
     )
   }
@@ -114,15 +151,15 @@ async function loadStaffAccess(): Promise<StaffAccess | null> {
   }
 
   const metaAvatar =
-    typeof user.user_metadata?.avatar_url === "string"
-      ? user.user_metadata.avatar_url
-      : typeof user.user_metadata?.picture === "string"
-        ? user.user_metadata.picture
+    typeof userMetadata?.avatar_url === "string"
+      ? userMetadata.avatar_url
+      : typeof userMetadata?.picture === "string"
+        ? userMetadata.picture
         : null
 
   return {
     userId: row.id,
-    email: row.email ?? user.email ?? "",
+    email: row.email ?? userEmail ?? "",
     fullName: displayName(row),
     avatarUrl: row.avatar_url?.trim() || metaAvatar,
     primaryRole: clinicRole,

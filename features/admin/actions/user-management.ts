@@ -250,11 +250,13 @@ function summarize(users: ManagedStaffUser[]): StaffDirectorySummary {
 function resolveAccountStatus(
   isActive: boolean,
   lastSignInAt: string | null,
-  invitePending = false
+  invitePending = false,
+  skipLastSignInCheck = false
 ): AccountLifecycleStatus {
   if (!isActive) return "inactive"
   // Re-invite (or first invite) stays Invited until they sign in again.
-  if (invitePending || !lastSignInAt) return "invited"
+  if (invitePending) return "invited"
+  if (!skipLastSignInCheck && !lastSignInAt) return "invited"
   return "active"
 }
 
@@ -555,9 +557,11 @@ export async function listStaffUsers(
     return listStaffUsers({ ...input, page: safePage, pageSize })
   }
 
-  // Step 3: Fetch auth last_sign_in_at only for the current page's user IDs.
+  // Step 3: Fetch auth last_sign_in_at only when requested (e.g. paginated directory).
+  // Dashboard summaries and exports pass includeLastSignIn: false to avoid N+1 GoTrue HTTP calls.
+  const includeLastSignIn = input.includeLastSignIn !== false
   const lastSignInById = new Map<string, string | null>()
-  if (rows.length > 0) {
+  if (includeLastSignIn && rows.length > 0) {
     const authEntries = await Promise.all(
       rows.map(async (row) => {
         const { data } = await adminClient.auth.admin.getUserById(row.id)
@@ -570,12 +574,15 @@ export async function listStaffUsers(
   }
 
   const users: ManagedStaffUser[] = rows.map((row) => {
-    const lastSignInAt = lastSignInById.get(row.id) ?? null
+    const lastSignInAt = includeLastSignIn
+      ? (lastSignInById.get(row.id) ?? null)
+      : null
     const invitePending = row.invite_pending === true
     const accountStatus = resolveAccountStatus(
       row.is_active,
       lastSignInAt,
-      invitePending
+      invitePending,
+      !includeLastSignIn
     )
     return {
       id: row.id,

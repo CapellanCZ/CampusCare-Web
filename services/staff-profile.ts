@@ -1,5 +1,6 @@
 import "server-only"
 
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
 import type { ClinicDesignation } from "@/lib/auth/types"
 
@@ -108,9 +109,10 @@ export async function updateStaffLicenseNumber(
 }
 
 export async function getUserPreferences(
-  userId: string
+  userId: string,
+  client?: SupabaseClient
 ): Promise<UserPreferences> {
-  const supabase = await createClient()
+  const supabase = client ?? (await createClient())
   const { data } = await supabase
     .from("user_preferences")
     .select(

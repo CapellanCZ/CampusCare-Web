@@ -1,5 +1,7 @@
 import { listStaffUsers } from "@/features/admin/actions/user-management"
-import { loadPhysicianWorkspace } from "@/features/physician/data/queries"
+import { loadPhysicianDashboardSummary } from "@/features/physician/data/queries"
+import { createClient } from "@/lib/supabase/server"
+import { manilaDayBounds } from "@/lib/health/time"
 import {
   getClinicBreakStatus,
   getStaffBreakStatus,
@@ -206,7 +208,7 @@ async function loadRecentConsultations(
   try {
     const list = await getConsultations({
       page: 1,
-      pageSize: 20,
+      pageSize: limit,
       station: station ?? "all",
       status: "completed",
     })
@@ -226,19 +228,18 @@ async function loadRecentConsultations(
 
 async function countDentalReferralsToday(): Promise<number> {
   try {
-    const list = await getConsultations({
-      page: 1,
-      pageSize: 50,
-      station: "dentist",
-      consultationDate: new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Manila",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date()),
-    })
-    return list.items.filter((c) => isDentalReferralTreatment(c.treatment))
-      .length
+    const supabase = await createClient()
+    const { startIso, endIso } = manilaDayBounds()
+    const { data, error } = await supabase
+      .from("consultations")
+      .select("treatment")
+      .eq("station", "dentist")
+      .gte("consultation_date", startIso)
+      .lte("consultation_date", endIso)
+    if (error || !data) return 0
+    return data.filter((row) =>
+      isDentalReferralTreatment((row.treatment as string | null) ?? "")
+    ).length
   } catch {
     return 0
   }
@@ -281,12 +282,12 @@ export async function loadRoleDashboardSummary(input: {
       ? getDirectoryPatientRecordStats().catch(() => null)
       : Promise.resolve(null),
     isAdmin
-      ? listStaffUsers({ status: "all" }).then((res) =>
-          res.ok ? res.summary : null
+      ? listStaffUsers({ status: "all", includeLastSignIn: false }).then(
+          (res) => (res.ok ? res.summary : null)
         )
       : Promise.resolve(null),
     isSpecialty ? loadScheduleStrip(userId) : Promise.resolve(null),
-    isPhysician ? loadPhysicianWorkspace() : Promise.resolve(null),
+    isPhysician ? loadPhysicianDashboardSummary() : Promise.resolve(null),
     isNurse
       ? buildAnnouncements("none")
       : isAdmin

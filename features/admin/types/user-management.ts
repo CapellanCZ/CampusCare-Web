@@ -85,6 +85,11 @@ export type ListStaffUsersInput = {
   pageSize?: number
   sortBy?: StaffSortColumn
   sortDir?: "asc" | "desc"
+  /**
+   * Set to false for dashboard summaries/exports to skip N+1
+   * `auth.admin.getUserById()` round-trips and derive status from DB columns.
+   */
+  includeLastSignIn?: boolean
 }
 
 export type CreateStaffUserInput = {

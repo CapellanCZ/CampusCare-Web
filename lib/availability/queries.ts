@@ -310,18 +310,17 @@ export async function assertCanAccommodate(input: {
   })
 }
 
-/** Expire lazy break rows when resumes_at has passed. */
-export async function clearExpiredClinicBreak(
+/**
+ * Single-read clinic break loader that lazily clears an expired break row
+ * without issuing a second SELECT afterward.
+ */
+export async function getFreshClinicBreakStatus(
   client: SupabaseClient,
   clinicId: string = CAMPUS_CLINIC_ID
-): Promise<void> {
-  const status = await getClinicBreakStatus(client, clinicId)
-  if (!status.isOnBreak && status.resumesAt) {
-    // already mapped as inactive by mapBreak
-  }
+): Promise<BreakStatus> {
   const { data } = await client
     .from("clinic_break_status")
-    .select("is_on_break, resumes_at")
+    .select("is_on_break, resumes_at, set_by, updated_at")
     .eq("clinic_id", clinicId)
     .maybeSingle()
 
@@ -330,24 +329,37 @@ export async function clearExpiredClinicBreak(
     data.resumes_at &&
     new Date(data.resumes_at).getTime() <= Date.now()
   ) {
+    const nowIso = new Date().toISOString()
     await client
       .from("clinic_break_status")
       .update({
         is_on_break: false,
         resumes_at: null,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq("clinic_id", clinicId)
+    return {
+      isOnBreak: false,
+      resumesAt: null,
+      setBy: data.set_by ?? null,
+      updatedAt: nowIso,
+    }
   }
+
+  return mapBreak(data)
 }
 
-export async function clearExpiredStaffBreak(
+/**
+ * Single-read staff break loader that lazily clears an expired break row
+ * without issuing a second SELECT afterward.
+ */
+export async function getFreshStaffBreakStatus(
   client: SupabaseClient,
   userId: string
-): Promise<void> {
+): Promise<BreakStatus> {
   const { data } = await client
     .from("staff_break_status")
-    .select("is_on_break, resumes_at")
+    .select("is_on_break, resumes_at, set_by, updated_at")
     .eq("user_id", userId)
     .maybeSingle()
 
@@ -356,13 +368,37 @@ export async function clearExpiredStaffBreak(
     data.resumes_at &&
     new Date(data.resumes_at).getTime() <= Date.now()
   ) {
+    const nowIso = new Date().toISOString()
     await client
       .from("staff_break_status")
       .update({
         is_on_break: false,
         resumes_at: null,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq("user_id", userId)
+    return {
+      isOnBreak: false,
+      resumesAt: null,
+      setBy: data.set_by ?? null,
+      updatedAt: nowIso,
+    }
   }
+
+  return mapBreak(data)
+}
+
+/** Expire lazy break rows when resumes_at has passed. */
+export async function clearExpiredClinicBreak(
+  client: SupabaseClient,
+  clinicId: string = CAMPUS_CLINIC_ID
+): Promise<void> {
+  await getFreshClinicBreakStatus(client, clinicId)
+}
+
+export async function clearExpiredStaffBreak(
+  client: SupabaseClient,
+  userId: string
+): Promise<void> {
+  await getFreshStaffBreakStatus(client, userId)
 }

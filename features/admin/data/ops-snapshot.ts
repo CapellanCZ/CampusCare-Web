@@ -15,13 +15,22 @@ function isDentalStation(station: string | null | undefined): boolean {
   return v.includes("dent")
 }
 
+const MANILA_HOUR_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Manila",
+  hour: "2-digit",
+  hourCycle: "h23",
+})
+
+const MANILA_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
 function manilaHour(iso: string | null | undefined): number | null {
   if (!iso) return null
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Manila",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(iso))
+  const parts = MANILA_HOUR_FMT.formatToParts(new Date(iso))
   const hour = parts.find((p) => p.type === "hour")?.value
   if (hour == null) return null
   return Number(hour)
@@ -29,12 +38,7 @@ function manilaHour(iso: string | null | undefined): number | null {
 
 function manilaYmd(iso: string | null | undefined): string | null {
   if (!iso) return null
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(iso))
+  return MANILA_YMD_FMT.format(new Date(iso))
 }
 
 function shiftManilaDays(days: number): { ymd: string; startIso: string; endIso: string } {
@@ -187,6 +191,7 @@ export async function loadAdminOpsSnapshot(): Promise<AdminOpsSnapshot> {
       listStaffUsers({
         status: "all",
         roles: STAFF_DIRECTORY_ROLES,
+        includeLastSignIn: false,
       }),
     ])
 

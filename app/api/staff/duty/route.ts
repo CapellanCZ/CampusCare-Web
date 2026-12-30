@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server"
 
 import { getStaffAccess } from "@/lib/auth/access"
+import { ensureStaffDutyRow } from "@/lib/availability/duty-queries"
 import {
-  ensureStaffDutyRow,
-  getStaffDutyStatus,
-} from "@/lib/availability/duty-queries"
-import {
-  clearExpiredClinicBreak,
-  clearExpiredStaffBreak,
-  getClinicBreakStatus,
-  getStaffBreakStatus,
+  getFreshClinicBreakStatus,
+  getFreshStaffBreakStatus,
 } from "@/lib/availability/queries"
 import { createClient } from "@/lib/supabase/server"
 
@@ -29,16 +24,11 @@ export async function GET() {
 
   try {
     const supabase = await createClient()
-    await Promise.all([
-      clearExpiredClinicBreak(supabase),
-      clearExpiredStaffBreak(supabase, access.userId),
-      ensureStaffDutyRow(access.userId, supabase),
-    ])
-
+    // Single parallel wave: each loader reads once and only writes if expired/missing.
     const [clinicBreak, staffBreak, dutyStatus] = await Promise.all([
-      getClinicBreakStatus(supabase),
-      getStaffBreakStatus(access.userId, supabase),
-      getStaffDutyStatus(access.userId, supabase),
+      getFreshClinicBreakStatus(supabase),
+      getFreshStaffBreakStatus(supabase, access.userId),
+      ensureStaffDutyRow(access.userId, supabase),
     ])
 
     return NextResponse.json(

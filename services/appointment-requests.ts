@@ -390,6 +390,22 @@ export async function getAppointmentRequests(
   }
 }
 
+/**
+ * Lightweight 1-query count for the sidebar nav badge (only displays `pending`).
+ * Avoids running all 8 per-status COUNT queries during app-shell bootstrap.
+ */
+export async function getPendingAppointmentRequestCount(
+  client?: SupabaseClient
+): Promise<number> {
+  const supabase = await getClient(client)
+  const { count, error } = await supabase
+    .from("appointments")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending")
+  if (error) mapError(error)
+  return count ?? 0
+}
+
 export async function getAppointmentRequestStats(
   client?: SupabaseClient
 ): Promise<AppointmentRequestStats> {

@@ -6,6 +6,7 @@ import { clearSessionBreakBundle } from "@/lib/availability/session-duty-cache"
 import type { StaffAccess } from "@/lib/auth/types"
 import { clearSessionNotifications } from "@/lib/notifications/session-notifications-cache"
 import { clearSessionNotifyPrefs } from "@/lib/notifications/session-prefs-cache"
+import { clearStaffBootstrapCache } from "@/lib/staff/bootstrap-client"
 import { syncStaffCacheOwner } from "@/lib/ui/staff-data-cache"
 
 const StaffAccessContext = createContext<StaffAccess | null>(null)
@@ -20,6 +21,7 @@ export function StaffAccessProvider({
   // Synchronously wipe all client session caches before children read them
   // whenever the authenticated user changes on a shared clinic browser.
   if (syncStaffCacheOwner(access.userId)) {
+    clearStaffBootstrapCache()
     clearSessionBreakBundle()
     clearSessionNotifications()
     clearSessionNotifyPrefs()

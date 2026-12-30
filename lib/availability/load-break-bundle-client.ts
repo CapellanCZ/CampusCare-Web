@@ -11,6 +11,7 @@ import {
   saveSessionBreakBundle,
   type SessionBreakBundle,
 } from "@/lib/availability/session-duty-cache"
+import { loadStaffBootstrapOnce } from "@/lib/staff/bootstrap-client"
 
 const EMPTY_BUNDLE: SessionBreakBundle = {
   clinicBreak: null,
@@ -33,6 +34,13 @@ export async function loadBreakBundleOnce(options?: {
   if (!options?.force) {
     const cached = getSessionBreakBundle()
     if (cached) return cached
+
+    // Share the consolidated cold-load /api/staff/bootstrap call with
+    // HeaderNotifications and usePendingRequestNavCount.
+    const bootstrap = await loadStaffBootstrapOnce()
+    if (bootstrap?.duty) {
+      return bootstrap.duty
+    }
   }
 
   if (inflight) return inflight

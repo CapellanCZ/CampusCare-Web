@@ -1,5 +1,6 @@
 import "server-only"
 
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
 import { staffBasePath } from "@/lib/auth/home-path"
 import type { ClinicDesignation } from "@/lib/auth/types"
@@ -47,9 +48,10 @@ function resolveHref(
 export async function listStaffNotifications(
   userId: string,
   designation: ClinicDesignation,
-  limit = 30
+  limit = 30,
+  client?: SupabaseClient
 ): Promise<StaffNotification[]> {
-  const supabase = await createClient()
+  const supabase = client ?? (await createClient())
   const { data, error } = await supabase
     .from("notifications")
     .select("id, type, title, body, href, read_at, created_at")

@@ -93,6 +93,8 @@ export async function listPatients(input: {
   patientType?: PatientType | "all"
   /** @deprecated Prefer patientType */
   affiliation?: PatientType | "all"
+  page?: number
+  pageSize?: number
 } = {}): Promise<ListPatientsResult> {
   const authz = await requireAdminAccess()
   if (!authz.ok) return authz
@@ -100,52 +102,70 @@ export async function listPatients(input: {
   const adminClientResult = getAdminClientSafe()
   if (!adminClientResult.ok) return adminClientResult
 
-  const query = (input.query ?? "").trim().toLowerCase()
+  const query = (input.query ?? "").trim()
   const patientType = input.patientType ?? input.affiliation ?? "all"
+  const page = Math.max(1, input.page ?? 1)
+  const pageSize = Math.min(200, Math.max(1, input.pageSize ?? 100))
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
 
-  const { data, error } = await adminClientResult.client
+  let dbQuery = adminClientResult.client
     .from("patients")
     .select(
       "id, full_name, email, student_id, employee_id, phone, date_of_birth, sex, patient_type, affiliation"
     )
     .order("full_name")
 
+  if (patientType !== "all") {
+    dbQuery = dbQuery.or(
+      `patient_type.eq.${patientType},and(patient_type.is.null,affiliation.eq.${patientType})`
+    )
+  }
+
+  if (query) {
+    const escaped = query.replace(/[%,()]/g, " ").trim()
+    if (escaped) {
+      const pattern = `%${escaped}%`
+      dbQuery = dbQuery.or(
+        [
+          `full_name.ilike.${pattern}`,
+          `email.ilike.${pattern}`,
+          `student_id.ilike.${pattern}`,
+          `employee_id.ilike.${pattern}`,
+          `phone.ilike.${pattern}`,
+        ].join(",")
+      )
+    }
+  }
+
+  const { data, error } = await dbQuery.range(from, to)
+
   if (error) {
     return { ok: false, error: `Could not load patients. ${error.message}` }
   }
 
-  const patients = (data ?? [])
-    .map((row) => {
-      const type =
-        normalizePatientType(row.patient_type as string | undefined) ??
-        normalizePatientType(row.affiliation as string | undefined)
-      return {
-        id: row.id as string,
-        fullName: row.full_name as string,
-        email: (row.email as string | null) ?? null,
-        studentId: (row.student_id as string | null) ?? null,
-        employeeId: (row.employee_id as string | null) ?? null,
-        phone: (row.phone as string | null) ?? null,
-        dateOfBirth: (row.date_of_birth as string | null) ?? null,
-        sex: (row.sex as string | null) ?? null,
-        patientType: type,
-        affiliation: type,
-      }
-    })
-    .filter((patient) => {
-      if (patientType !== "all" && patient.patientType !== patientType) {
-        return false
-      }
-      if (!query) return true
-      const target =
-        `${patient.fullName} ${patient.email ?? ""} ${patient.studentId ?? ""} ${patient.employeeId ?? ""} ${patient.phone ?? ""} ${patient.patientType ?? ""}`.toLowerCase()
-      return target.includes(query)
-    })
+  const patients = (data ?? []).map((row) => {
+    const type =
+      normalizePatientType(row.patient_type as string | undefined) ??
+      normalizePatientType(row.affiliation as string | undefined)
+    return {
+      id: row.id as string,
+      fullName: row.full_name as string,
+      email: (row.email as string | null) ?? null,
+      studentId: (row.student_id as string | null) ?? null,
+      employeeId: (row.employee_id as string | null) ?? null,
+      phone: (row.phone as string | null) ?? null,
+      dateOfBirth: (row.date_of_birth as string | null) ?? null,
+      sex: (row.sex as string | null) ?? null,
+      patientType: type,
+      affiliation: type,
+    }
+  })
 
   return {
     ok: true,
     patients,
-    query: input.query?.trim() ?? "",
+    query,
     patientType,
   }
 }

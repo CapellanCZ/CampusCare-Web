@@ -312,7 +312,13 @@ export function AdminDashboardView({
                   </div>
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground">
-                  Last login: {formatLastLogin(person.lastSignInAt)}
+                  {person.lastSignInAt
+                    ? `Last login: ${formatLastLogin(person.lastSignInAt)}`
+                    : person.status === "invited"
+                      ? "Invite pending"
+                      : person.status === "inactive"
+                        ? "Access revoked"
+                        : "Active clinic account"}
                 </CardContent>
               </Card>
             ))}

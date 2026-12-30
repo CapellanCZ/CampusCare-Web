@@ -26,8 +26,6 @@ import type {
 import type { StaffAccess } from "@/lib/auth/types"
 import { exportReportTitle } from "@/features/reports/lib/report-scope"
 import { designationLabel } from "@/lib/health/roles"
-import { useStaffRealtimeRefresh } from "@/hooks/use-staff-realtime-refresh"
-import { STAFF_REALTIME_TABLES } from "@/lib/health/realtime"
 
 function toReportCharts(
   charts: AdminReportsAggregates["charts"]
@@ -57,24 +55,6 @@ export function HsoSummaryReportsView({
   const [aggregates, setAggregates] = useState(initialAggregates)
   const [pending, startTransition] = useTransition()
 
-  useStaffRealtimeRefresh(
-    `staff-reports-hso-${d}`,
-    STAFF_REALTIME_TABLES.reports,
-    () => {
-      startTransition(async () => {
-        const next = await reloadAdminReportsAction({
-          dateFrom: applied.dateFrom,
-          dateTo: applied.dateTo,
-          consultationType: applied.consultationType,
-          patientType: applied.patientType,
-          status: applied.status,
-        })
-        setAggregates(next)
-      })
-    },
-    2500
-  )
-
   useEffect(() => {
     if (initialAggregates.error) {
       appToast.error({
@@ -97,7 +77,10 @@ export function HsoSummaryReportsView({
     [aggregates.kpis]
   )
 
-  const charts = toReportCharts(aggregates.charts)
+  const charts = useMemo(
+    () => toReportCharts(aggregates.charts),
+    [aggregates.charts]
+  )
   const tables: ReportTableBundle[] = useMemo(
     () =>
       aggregates.tables.map((table) => ({

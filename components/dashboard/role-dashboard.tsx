@@ -120,6 +120,7 @@ function applyBundle(
 export function RoleDashboard({
   access,
   hydrateFromCache = false,
+  initialLoading = false,
   kpis: initialKpis,
   tickets: initialTickets,
   boards: initialBoards,
@@ -132,6 +133,8 @@ export function RoleDashboard({
   access: StaffAccess
   /** Auth-only RSC: paint static chrome, load Supabase data on the client. */
   hydrateFromCache?: boolean
+  /** Streaming Suspense fallback: render skeletons without starting a client fetch. */
+  initialLoading?: boolean
   kpis?: DashboardKpis
   tickets?: QueueTicketRow[]
   boards?: StationBoard[]
@@ -160,9 +163,9 @@ export function RoleDashboard({
       : emptyDashboardBundle(access.designation))
 
   const [bundle, setBundle] = useState<DashboardPageBundle>(seed)
-  // Cache hit paints instantly; cold visit shows skeleton until soft load finishes.
+  // Cache hit paints instantly; cold visit or Suspense fallback shows skeleton.
   const [dataLoading, setDataLoading] = useState(
-    () => hydrateFromCache && !cached
+    () => initialLoading || (hydrateFromCache && !cached)
   )
   const hydratedRef = useRef(false)
 
@@ -228,7 +231,7 @@ export function RoleDashboard({
 
   useStaffRealtimeRefresh(
     `staff-dashboard-${access.designation}`,
-    STAFF_REALTIME_TABLES.dashboard,
+    initialLoading ? [] : STAFF_REALTIME_TABLES.dashboard,
     () => {
       // Silent refresh — keep current KPIs visible while updating.
       void loadDashboardBundle(access.designation, { force: true })
