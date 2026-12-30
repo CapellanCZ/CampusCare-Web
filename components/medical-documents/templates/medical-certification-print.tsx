@@ -11,8 +11,12 @@ import {
 } from "@/components/medical-documents/templates/shared/hso-form-fields"
 import { HsoHalfBondPage } from "@/components/medical-documents/templates/shared/hso-half-bond-page"
 
-const VERIFICATION_EMAIL = "pcpielago@nu-dasma.edu.ph"
-const VERIFICATION_PHONE = "09399199980"
+const VERIFICATION_EMAIL =
+  process.env.NEXT_PUBLIC_CLINIC_VERIFICATION_EMAIL?.trim() ||
+  "campuscare@example.com"
+const VERIFICATION_PHONE =
+  process.env.NEXT_PUBLIC_CLINIC_VERIFICATION_PHONE?.trim() ||
+  "0912-345-6789"
 
 function formatExamDate(value: string | null | undefined) {
   if (!value) return ""

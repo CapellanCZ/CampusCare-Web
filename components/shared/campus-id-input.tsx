@@ -50,8 +50,8 @@ export function CampusIdInput({
   const resolvedPlaceholder =
     placeholder ??
     (patientType === "faculty" || patientType === "employee"
-      ? "2026-00100"
-      : "2026-045210")
+      ? "2026-00001"
+      : "2026-000001")
 
   function applyRaw(raw: string) {
     if (hasInvalidStudentIdChars(raw)) {

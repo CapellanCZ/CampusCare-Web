@@ -32,13 +32,11 @@ export async function GET() {
       { status: 200, headers: NO_STORE_HEADERS }
     )
   } catch (error) {
+    console.error("[api/staff/requests/stats] failed:", error)
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not load consultation request stats.",
+        error: "Could not load consultation request stats.",
       },
       { status: 500, headers: NO_STORE_HEADERS }
     )

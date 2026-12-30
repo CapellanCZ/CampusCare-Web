@@ -421,7 +421,7 @@ SECTIONS: list[tuple[str, list[TestCase]]] = [
                 "Nurse Consultation Requests",
                 "Verify search by Student ID and status filter",
                 "1. Search by Student ID.\n2. Filter by Pending, Waitlisted, Rescheduled, and All statuses.",
-                "Student ID: 2023-171863",
+                "Student ID: 2024-000001",
             ),
             (
                 "Nurse Consultation Requests",
@@ -493,7 +493,7 @@ SECTIONS: list[tuple[str, list[TestCase]]] = [
                 "Nurse Queue Management",
                 "Verify Register walk-in from queue page",
                 "1. Click Register walk-in.\n2. Complete required fields.\n3. Submit.",
-                "Patient ID: 2023-171863; Reason: Headache",
+                "Patient ID: 2024-000001; Reason: Headache",
             ),
             (
                 "Nurse Queue Management",
@@ -517,7 +517,7 @@ SECTIONS: list[tuple[str, list[TestCase]]] = [
                 "Nurse Queue Management",
                 "Verify search by ID Number",
                 "1. Search queue using a known ID Number.",
-                "ID Number: 2023-171863",
+                "ID Number: 2024-000001",
             ),
             (
                 "Nurse Queue Management",
@@ -613,7 +613,7 @@ SECTIONS: list[tuple[str, list[TestCase]]] = [
                 "Nurse Patient Records",
                 "Verify patient type filter and search",
                 "1. Filter by All types, Student, Faculty, and Employee.\n2. Search by patient name or ID.",
-                "Search: 2023-171863",
+                "Search: 2024-000001",
             ),
             (
                 "Nurse Patient Records",

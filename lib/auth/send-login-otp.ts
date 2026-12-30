@@ -131,8 +131,9 @@ export async function sendLoginOtpEmail(email: string): Promise<void> {
   // silently "succeed" in development (console-only OTP), which looks like
   // "email sent" in the UI while Resend never runs.
   if (!process.env.RESEND_API_KEY?.trim()) {
+    console.error("[auth] Email delivery provider key is missing.")
     throw new Error(
-      "Missing required environment variable: RESEND_API_KEY. Add it to .env.local from https://resend.com/api-keys."
+      "Email delivery is not configured. Please contact your system administrator."
     )
   }
 

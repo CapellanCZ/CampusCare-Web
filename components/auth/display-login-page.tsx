@@ -62,7 +62,7 @@ export function DisplayLoginPage() {
     }
     if (!resolvedEmail) {
       setError(
-        `Enter a username (e.g. NUHSODisplay) or full email (@${displayLoginDomain}).`
+        "Enter a username (e.g. ClinicDisplay) or full email (e.g. campuscare@example.com)."
       )
       return
     }
@@ -75,7 +75,7 @@ export function DisplayLoginPage() {
     setError(null)
     try {
       // Pass the raw username/email so the server can map profile usernames
-      // (e.g. NUDHSODisplay) to the real Auth email.
+      // (e.g. ClinicDisplay) to the real Auth email.
       const result = await signInDisplayAccount(email, password)
       if (!result.ok) {
         setError(
@@ -140,7 +140,7 @@ export function DisplayLoginPage() {
                   type="text"
                   autoComplete="username"
                   inputMode="text"
-                  placeholder={`NUDHSODisplay or name@${displayLoginDomain}`}
+                  placeholder="ClinicDisplay or campuscare@example.com"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value)

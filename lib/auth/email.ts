@@ -25,7 +25,7 @@ export function getDisplayLoginEmailDomain(): string {
 
 /**
  * Display kiosk identity: full email, or username → `username@domain`.
- * Example: `hsoqueuedisplay` → `hsoqueuedisplay@gmail.com` (domain configurable).
+ * Example: `displaykiosk` → `displaykiosk@example.com` (domain configurable).
  * Server sign-in also resolves usernames stored in `users.email` (see resolveDisplayAuthEmail).
  */
 export function resolveDisplayLoginEmail(value: string): string | null {

@@ -147,7 +147,7 @@ export function UserInviteSheet({
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@clinic.edu"
+                placeholder="campuscare@example.com"
                 required
                 disabled={pending}
                 autoComplete="email"

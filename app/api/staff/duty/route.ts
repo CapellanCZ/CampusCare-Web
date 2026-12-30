@@ -54,13 +54,11 @@ export async function GET() {
       { status: 200, headers: NO_STORE_HEADERS }
     )
   } catch (error) {
+    console.error("[api/staff/duty] failed:", error)
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not load duty status.",
+        error: "Could not load duty status.",
       },
       { status: 500, headers: NO_STORE_HEADERS }
     )

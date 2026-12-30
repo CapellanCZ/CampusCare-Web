@@ -42,7 +42,7 @@ async function main() {
   const { buildActivationEmail } = await import("../lib/auth/email-templates")
   const { sendResendEmail } = await import("../lib/auth/resend-client")
 
-  const to = (process.argv[2] || "achasgd.enyudi@gmail.com").trim()
+  const to = (process.argv[2] || "campuscare@example.com").trim()
   const activationUrl = "https://campuscare-group-project.vercel.app/login"
   const msg = buildActivationEmail({
     fullName: "Alex",

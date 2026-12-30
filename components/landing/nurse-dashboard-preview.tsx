@@ -105,7 +105,7 @@ function demoTicket(
     patientId: null,
     patientAvatarUrl: null,
     patientType: "student",
-    studentId: "2023-171853",
+    studentId: "2024-000000",
     campusId: null,
     consultationType: "General consultation",
     service: "General consultation",

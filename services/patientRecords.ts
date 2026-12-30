@@ -319,7 +319,7 @@ export async function searchPatientRecordsBySurname(
 ): Promise<PatientSurnameMatch[]> {
   const supabase = await getClient(client)
   const escaped = surname.trim().replace(/[%_,]/g, "")
-  // Allow single-letter surname prefixes (e.g. "C" → Capellan…).
+  // Allow single-letter surname prefixes (e.g. "D" → Dela Cruz…).
   if (escaped.length < 1) return []
 
   const limit = Math.min(Math.max(options.limit ?? 12, 1), 25)

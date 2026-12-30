@@ -7,10 +7,10 @@ import { createAdminClient } from "@/lib/supabase/admin"
  * Map display login input to the real Supabase Auth email.
  *
  * Supports:
- * - Full email (`hsoqueuedisplay@gmail.com`)
+ * - Full email (`displaykiosk@example.com`)
  * - Username that matches Auth local-part + configured domain
- * - Username stored in `public.users.email` (e.g. `NUDHSODisplay`) while Auth
- *   uses a different address (`hsoqueuedisplay@gmail.com`)
+ * - Username stored in `public.users.email` (e.g. `ClinicDisplay`) while Auth
+ *   uses a different address (`displaykiosk@example.com`)
  */
 export async function resolveDisplayAuthEmail(
   emailOrUsername: string

@@ -33,13 +33,11 @@ export async function GET(request: NextRequest) {
       { status: 200, headers: NO_STORE_HEADERS }
     )
   } catch (error) {
+    console.error("[api/staff/notifications] failed:", error)
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not load notifications.",
+        error: "Could not load notifications.",
       },
       { status: 500, headers: NO_STORE_HEADERS }
     )

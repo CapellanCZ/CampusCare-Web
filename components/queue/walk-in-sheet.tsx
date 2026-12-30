@@ -364,7 +364,7 @@ export function WalkInSheet({
                   >
                     <Command shouldFilter={false}>
                       <CommandInput
-                        placeholder="e.g. Capellan"
+                        placeholder="e.g. Dela Cruz"
                         value={surnameQuery}
                         onValueChange={setSurnameQuery}
                       />

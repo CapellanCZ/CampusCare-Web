@@ -252,7 +252,7 @@ export function PatientFormSheet({
                 value={form.idNumber}
                 onChange={(value) => update("idNumber", value)}
                 patientType={form.patientType === "visitor" ? "any" : form.patientType}
-                placeholder={isStudent ? "2026-045210" : "2026-00100"}
+                placeholder={isStudent ? "2026-000001" : "2026-00001"}
               />
             </Field>
 

@@ -1,5 +1,5 @@
 /**
- * Campus IDs look like `2026-045210` (students: 4-digit year + 6 digits)
+ * Campus IDs look like `2026-000001` (students: 4-digit year + 6 digits)
  * or `2026-00100` (faculty/employees: 4-digit year + 5 digits).
  * Legacy faculty/employee IDs `26-00100` normalize to `2026-00100`.
  * Search inputs accept digits only and auto-insert the dash for display.

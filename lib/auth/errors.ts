@@ -53,9 +53,10 @@ export function mapAuthError(error: AuthLikeError, fallback: string): string {
 
   if (
     message.includes("resend_api_key") ||
-    message.includes("missing required environment variable: resend")
+    message.includes("missing required environment variable: resend") ||
+    message.includes("email delivery is not configured")
   ) {
-    return "Email delivery is not configured. Ask an admin to set RESEND_API_KEY."
+    return "Email delivery is not configured. Please contact your system administrator."
   }
 
   if (
