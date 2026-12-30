@@ -37,6 +37,18 @@ type AuthorJoin = {
   email: string | null
 }
 
+type EmbeddedAttachmentRow = {
+  id: string
+  announcement_id: string
+  file_name: string
+  file_path: string
+  file_size: number | string
+  mime_type: string
+  kind: string
+  uploaded_by: string | null
+  created_at: string
+}
+
 type AnnouncementRow = {
   id: string
   clinic_id: string
@@ -50,9 +62,10 @@ type AnnouncementRow = {
   created_at: string
   updated_at: string
   users: AuthorJoin | AuthorJoin[] | null
+  announcement_attachments?: EmbeddedAttachmentRow[] | null
 }
 
-const DEFAULT_PAGE_SIZE = 10
+const DEFAULT_PAGE_SIZE = 6
 
 const SELECT_WITH_AUTHOR = `
   id,
@@ -70,6 +83,17 @@ const SELECT_WITH_AUTHOR = `
     id,
     full_name,
     email
+  ),
+  announcement_attachments (
+    id,
+    announcement_id,
+    file_name,
+    file_path,
+    file_size,
+    mime_type,
+    kind,
+    uploaded_by,
+    created_at
   )
 `
 
@@ -150,18 +174,47 @@ function mapAnnouncement(
   }
 }
 
+function mapEmbeddedAttachments(
+  rows: EmbeddedAttachmentRow[] | null | undefined
+): AnnouncementAttachment[] {
+  if (!Array.isArray(rows) || rows.length === 0) return []
+  return [...rows]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((row) => ({
+      id: row.id,
+      announcementId: row.announcement_id,
+      fileName: row.file_name,
+      filePath: row.file_path,
+      fileSize: Number(row.file_size) || 0,
+      mimeType: row.mime_type,
+      kind: row.kind === "image" ? "image" : "document",
+      uploadedBy: row.uploaded_by,
+      createdAt: row.created_at,
+    }))
+}
+
 async function hydrateAnnouncements(
   rows: AnnouncementRow[],
   client: SupabaseClient,
   withSignedUrls = false
 ): Promise<Announcement[]> {
-  const attachmentMap = await listAnnouncementAttachmentsForIds(
-    rows.map((row) => row.id),
-    client
-  )
+  // Use embedded announcement_attachments from the main SELECT when present,
+  // avoiding an extra serial Postgres round-trip on every list/bundle load.
+  const hasEmbedded = rows.every((row) => Array.isArray(row.announcement_attachments))
+  const attachmentMap = hasEmbedded
+    ? null
+    : await listAnnouncementAttachmentsForIds(
+        rows.map((row) => row.id),
+        client
+      )
 
   const announcements = rows.map((row) =>
-    mapAnnouncement(row, attachmentMap.get(row.id) ?? [])
+    mapAnnouncement(
+      row,
+      hasEmbedded
+        ? mapEmbeddedAttachments(row.announcement_attachments)
+        : (attachmentMap?.get(row.id) ?? [])
+    )
   )
 
   if (!withSignedUrls) return announcements
@@ -222,24 +275,24 @@ async function viewerCanPublish(): Promise<boolean> {
 const PROMOTE_THROTTLE_MS = 30_000
 let lastPromoteAt = 0
 
-async function promoteDueScheduledAnnouncements(
-  client: SupabaseClient
-): Promise<void> {
+/**
+ * Trigger due-announcement promotion in the background (throttled to 30s)
+ * so read requests never block on a serial RPC round-trip.
+ */
+function triggerPromoteDueScheduledAnnouncements(client: SupabaseClient): void {
   const now = Date.now()
   if (now - lastPromoteAt < PROMOTE_THROTTLE_MS) return
   lastPromoteAt = now
 
-  const { error } = await client.rpc("promote_due_announcements")
-  if (error) {
-    // Older DBs may lack the RPC; ignore so lists still load.
-    if (
-      error.message?.toLowerCase().includes("function") &&
-      error.message?.toLowerCase().includes("does not exist")
-    ) {
-      return
-    }
-    // Non-fatal: listing should still work if promote fails.
-  }
+  void Promise.resolve(client.rpc("promote_due_announcements")).catch(
+    () => undefined
+  )
+}
+
+async function promoteDueScheduledAnnouncements(
+  client: SupabaseClient
+): Promise<void> {
+  triggerPromoteDueScheduledAnnouncements(client)
 }
 
 function validateTitle(title: string) {
@@ -309,7 +362,7 @@ export async function getAnnouncements(
   }
 
   const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
   const sortBy = params.sortBy ?? "updated_at"
   const sortDirection = params.sortDirection ?? "desc"
   const query = params.query?.trim() ?? ""
@@ -462,39 +515,60 @@ export async function getAnnouncementStats(
 ): Promise<AnnouncementStats> {
   const supabase = await getClient(client)
   if (!options?.skipPromote) {
-    await promoteDueScheduledAnnouncements(supabase)
+    triggerPromoteDueScheduledAnnouncements(supabase)
   }
 
-  let request = supabase.from("announcements").select("status, audience")
   const canPublish = await viewerCanPublish()
   if (!canPublish) {
-    request = request.eq("status", "published")
     const access = await getStaffAccess()
     const audiences = visibleAudiencesForRole(access?.designation)
+    let publishedQuery = supabase
+      .from("announcements")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "published")
     if (audiences) {
-      request = request.in("audience", audiences)
+      publishedQuery = publishedQuery.in("audience", audiences)
+    }
+    const { count, error } = await publishedQuery
+    if (error) mapError(error)
+    const published = count ?? 0
+    return {
+      published,
+      scheduled: 0,
+      drafts: 0,
+      total: published,
     }
   }
-  const { data, error } = await request
 
-  if (error) mapError(error)
+  // Parallel index-only HEAD counts transfer 0 row bytes even at 10,000+ notices.
+  const [publishedRes, scheduledRes, draftsRes] = await Promise.all([
+    supabase
+      .from("announcements")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "published"),
+    supabase
+      .from("announcements")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "scheduled"),
+    supabase
+      .from("announcements")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "draft"),
+  ])
 
-  let published = 0
-  let scheduled = 0
-  let drafts = 0
+  if (publishedRes.error) mapError(publishedRes.error)
+  if (scheduledRes.error) mapError(scheduledRes.error)
+  if (draftsRes.error) mapError(draftsRes.error)
 
-  for (const row of data ?? []) {
-    const status = row.status as string
-    if (status === "published") published += 1
-    else if (status === "scheduled") scheduled += 1
-    else if (status === "draft") drafts += 1
-  }
+  const published = publishedRes.count ?? 0
+  const scheduled = scheduledRes.count ?? 0
+  const drafts = draftsRes.count ?? 0
 
   return {
     published,
     scheduled,
     drafts,
-    total: (data ?? []).length,
+    total: published + scheduled + drafts,
   }
 }
 

@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   attachmentKindFromMime,
   sanitizeFileName,
-  validateAttachmentFile,
+  validateAnnouncementImageFile,
 } from "@/lib/attachments/file-types"
 import { getStaffAccess } from "@/lib/auth/access"
 import { canMutate } from "@/lib/auth/permissions"
@@ -214,7 +214,7 @@ export async function uploadAnnouncementAttachments(
   const userId = await requireAdminUserId(supabase)
 
   for (const file of files) {
-    const validationError = validateAttachmentFile(file)
+    const validationError = validateAnnouncementImageFile(file)
     if (validationError) {
       throw new AnnouncementServiceError("validation", validationError)
     }

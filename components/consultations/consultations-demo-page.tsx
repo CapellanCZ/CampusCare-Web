@@ -21,6 +21,7 @@ import { ConsultationFormSheet } from "@/components/consultations/consultation-f
 import { ConsultationRecordsPanel } from "@/components/consultations/consultation-records-panel"
 import { PatientVisitDetailDialog } from "@/components/patients/patient-visit-detail-dialog"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelCell,
   PanelFrame,
@@ -99,7 +100,8 @@ import {
   IconUserHeart,
 } from "@tabler/icons-react"
 
-const PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 50
+const PAGE_SIZE_OPTIONS = [25, 50, 100] as const
 const SEARCH_DEBOUNCE_MS = 300
 const CONSULT_STATS_BASELINE_KEY = "campuscare:consultation-stats-baseline"
 
@@ -328,6 +330,7 @@ export function ConsultationsPage({
   const [query, setQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [statusFilter, setStatusFilter] = useState<ConsultationStatus | "all">(
     "all"
   )
@@ -416,7 +419,7 @@ export function ConsultationsPage({
   const filterParams = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       status: statusFilter,
       provider: isPhysician || isNurse || isDentist ? "all" : providerFilter,
       station: isPhysician
@@ -432,6 +435,7 @@ export function ConsultationsPage({
     }),
     [
       page,
+      pageSize,
       statusFilter,
       providerFilter,
       stationFilter,
@@ -507,6 +511,7 @@ export function ConsultationsPage({
       const isDefaultQuery =
         !nextQuery.trim() &&
         params.page === 1 &&
+        params.pageSize === DEFAULT_PAGE_SIZE &&
         params.status === "all" &&
         params.dateRange === "all_time" &&
         (params.providerType === "all" || !isNurse)
@@ -993,6 +998,16 @@ export function ConsultationsPage({
                   ))}
                 </SelectContent>
               </Select>
+              <PageSizeSelect
+                value={pageSize}
+                options={PAGE_SIZE_OPTIONS}
+                disabled={isRefreshing}
+                onChange={(next) => {
+                  setPageSize(next)
+                  setPage(1)
+                }}
+                className="w-full sm:w-[124px]"
+              />
             </div>
           </CardHeader>
           <CardContent className="min-w-0 p-0">
@@ -1057,49 +1072,15 @@ export function ConsultationsPage({
                     </section>
                   ))}
                 </div>
-                {list.totalPages > 1 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3">
-                    <p
-                      className="text-xs text-muted-foreground tabular-nums sm:text-sm"
-                      role="status"
-                    >
-                      Page {list.page} of {list.totalPages}
-                      <span className="text-muted-foreground/80">
-                        {" "}
-                        · {list.total} consultation
-                        {list.total === 1 ? "" : "s"}
-                      </span>
-                    </p>
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={list.page <= 1 || isRefreshing}
-                        onClick={() =>
-                          setPage((current) => Math.max(1, current - 1))
-                        }
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          list.page >= list.totalPages || isRefreshing
-                        }
-                        onClick={() =>
-                          setPage((current) =>
-                            Math.min(list.totalPages, current + 1)
-                          )
-                        }
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
+                <TablePagination
+                  page={list.page}
+                  totalPages={list.totalPages}
+                  totalItems={list.total}
+                  pageSize={pageSize}
+                  itemLabel="consultation"
+                  loading={isRefreshing}
+                  onPageChange={setPage}
+                />
               </div>
             )}
           </CardContent>
@@ -1177,7 +1158,7 @@ export function ConsultationsDemoPage(props: { access: StaffAccess }) {
         items: [],
         total: 0,
         page: 1,
-        pageSize: PAGE_SIZE,
+        pageSize: DEFAULT_PAGE_SIZE,
         totalPages: 1,
       }}
       initialStats={{

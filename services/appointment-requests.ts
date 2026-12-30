@@ -373,36 +373,61 @@ export async function getAppointmentRequestStats(
   await requireStaffActor()
   const supabase = await getClient(client)
 
-  // One status scan beats nine head COUNT round-trips for clinic-sized tables.
-  const { data, error } = await supabase.from("appointments").select("status")
-  if (error) mapError(error)
+  // Parallel index-only HEAD counts transfer 0 row bytes even at 100,000+ appointments.
+  const statuses = [
+    "pending",
+    "confirmed",
+    "waitlisted",
+    "rescheduled",
+    "in_progress",
+    "completed",
+    "cancelled",
+    "no_show",
+  ] as const
 
-  const stats: AppointmentRequestStats = {
-    pending: 0,
-    confirmed: 0,
-    waitlisted: 0,
-    rescheduled: 0,
-    in_progress: 0,
-    completed: 0,
-    cancelled: 0,
-    no_show: 0,
-    total: 0,
+  const results = await Promise.all(
+    statuses.map((status) =>
+      supabase
+        .from("appointments")
+        .select("id", { count: "exact", head: true })
+        .eq("status", status)
+    )
+  )
+
+  for (const res of results) {
+    if (res.error) mapError(res.error)
   }
 
-  for (const row of data ?? []) {
-    stats.total += 1
-    const status = String(row.status)
-    if (status === "pending") stats.pending += 1
-    else if (status === "confirmed") stats.confirmed += 1
-    else if (status === "waitlisted") stats.waitlisted += 1
-    else if (status === "rescheduled") stats.rescheduled += 1
-    else if (status === "in_progress") stats.in_progress += 1
-    else if (status === "completed") stats.completed += 1
-    else if (status === "cancelled") stats.cancelled += 1
-    else if (status === "no_show") stats.no_show += 1
-  }
+  const [
+    pending,
+    confirmed,
+    waitlisted,
+    rescheduled,
+    in_progress,
+    completed,
+    cancelled,
+    no_show,
+  ] = results.map((res) => res.count ?? 0)
 
-  return stats
+  return {
+    pending,
+    confirmed,
+    waitlisted,
+    rescheduled,
+    in_progress,
+    completed,
+    cancelled,
+    no_show,
+    total:
+      pending +
+      confirmed +
+      waitlisted +
+      rescheduled +
+      in_progress +
+      completed +
+      cancelled +
+      no_show,
+  }
 }
 
 export async function getAppointmentRequestById(

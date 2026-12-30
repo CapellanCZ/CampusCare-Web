@@ -13,7 +13,7 @@ export async function StaffPatientsBinPage() {
     items: [],
     total: 0,
     page: 1,
-    pageSize: 20,
+    pageSize: 50,
     totalPages: 1,
   }
 
@@ -21,7 +21,7 @@ export async function StaffPatientsBinPage() {
   let initialError: string | null = null
 
   try {
-    list = await listArchivedDirectoryPatientRecords({ page: 1, pageSize: 20 })
+    list = await listArchivedDirectoryPatientRecords({ page: 1, pageSize: 50 })
   } catch (error) {
     initialError =
       error instanceof PatientRecordServiceError

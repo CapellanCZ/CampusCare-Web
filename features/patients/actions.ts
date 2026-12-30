@@ -149,7 +149,7 @@ export async function fetchPatientRecordsAction(
 
 /** Single-flight cold-load bundle: one auth check + low-data-optimized list & stats. */
 export async function loadPatientsPageAction(
-  pageSize = 20
+  pageSize = 50
 ): Promise<
   PatientRecordActionResult<{
     list: PatientRecordListResult

@@ -34,6 +34,7 @@ import {
   type AnnouncementCardDensity,
 } from "@/components/announcements/announcement-news-card"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelFrame,
   panelCardClassName,
@@ -114,7 +115,8 @@ import type {
   AnnouncementStatus,
 } from "@/types/announcement"
 
-const PAGE_SIZE = 10
+const DEFAULT_PAGE_SIZE = 6
+const PAGE_SIZE_OPTIONS = [6, 12, 24, 50] as const
 const FEED_PAGE_SIZE = 24
 const FEED_PREVIEW_LIMITS: Record<AnnouncementCardDensity, number> = {
   card: 6,
@@ -267,6 +269,7 @@ export function AnnouncementsPage({
   const [debouncedQuery, setDebouncedQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [feed, setFeed] = useState(cached?.feed ?? initialFeed)
   const [list, setList] = useState(cached?.list ?? initialList)
   const [stats, setStats] = useState(cached?.stats ?? initialStats)
@@ -351,6 +354,7 @@ export function AnnouncementsPage({
         hydrateFromCache &&
         !nextQuery.trim() &&
         nextPage === 1 &&
+        pageSize === DEFAULT_PAGE_SIZE &&
         nextStatus === "all" &&
         !showAllFeed
 
@@ -376,7 +380,7 @@ export function AnnouncementsPage({
         const managePromise = canManage
           ? searchAnnouncementsAction(nextQuery, {
               page: nextPage,
-              pageSize: PAGE_SIZE,
+              pageSize,
               sortBy: "updated_at",
               sortDirection: "desc",
               status: nextStatus === "all" ? "all" : nextStatus,
@@ -387,7 +391,7 @@ export function AnnouncementsPage({
                 items: [] as Announcement[],
                 total: 0,
                 page: 1,
-                pageSize: PAGE_SIZE,
+                pageSize,
                 totalPages: 1,
               },
             })
@@ -425,6 +429,7 @@ export function AnnouncementsPage({
       access.designation,
       canManage,
       hydrateFromCache,
+      pageSize,
       showAllFeed,
       statusFilter,
     ]
@@ -818,6 +823,16 @@ export function AnnouncementsPage({
                     )}
                   </SelectContent>
                 </Select>
+                <PageSizeSelect
+                  value={pageSize}
+                  options={PAGE_SIZE_OPTIONS}
+                  disabled={isRefreshing}
+                  onChange={(next) => {
+                    setPageSize(next)
+                    setPage(1)
+                  }}
+                  className="w-full sm:w-[124px]"
+                />
                 <div className="relative w-full sm:w-72">
                   <IconSearch
                     className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -959,39 +974,15 @@ export function AnnouncementsPage({
                     </TableBody>
                   </Table>
 
-                  {list.totalPages > 1 ? (
-                    <div className="flex items-center justify-between gap-3 border-t px-4 py-3">
-                      <p className="text-sm text-muted-foreground">
-                        Page {list.page} of {list.totalPages}
-                      </p>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={list.page <= 1 || isRefreshing}
-                          onClick={() =>
-                            setPage((current) => Math.max(1, current - 1))
-                          }
-                        >
-                          Previous
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={
-                            list.page >= list.totalPages || isRefreshing
-                          }
-                          onClick={() =>
-                            setPage((current) =>
-                              Math.min(list.totalPages, current + 1)
-                            )
-                          }
-                        >
-                          Next
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
+                  <TablePagination
+                    page={list.page}
+                    totalPages={list.totalPages}
+                    totalItems={list.total}
+                    pageSize={pageSize}
+                    itemLabel="announcement"
+                    loading={isRefreshing}
+                    onPageChange={setPage}
+                  />
                 </div>
               ) : (
                 <Empty className="border-0 py-12">

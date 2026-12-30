@@ -30,6 +30,7 @@ import { CertificateFormSheet } from "@/components/certificates/certificate-form
 import { StudentIdSearchInput } from "@/components/shared/student-id-search-input"
 import { DENTIST_PATIENT_SEARCH_PLACEHOLDER } from "@/lib/students/patient-search-copy"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelCell,
   PanelFrame,
@@ -127,7 +128,8 @@ import { useInstantListRefresh } from "@/hooks/use-instant-list-refresh"
 import { useStaffRealtimeRefresh } from "@/hooks/use-staff-realtime-refresh"
 import { STAFF_REALTIME_TABLES } from "@/lib/health/realtime"
 
-const PAGE_SIZE = 10
+const DEFAULT_PAGE_SIZE = 25
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
 const SEARCH_DEBOUNCE_MS = 300
 const DOC_STATS_BASELINE_KEY = "campuscare:document-stats-baseline"
 
@@ -268,6 +270,7 @@ export function CertificatesPage({
   const [query, setQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [list, setList] = useState(cached?.list ?? initialList)
   const [stats, setStats] = useState(cached?.stats ?? initialStats)
   const [loading, setLoading] = useState(false)
@@ -327,6 +330,7 @@ export function CertificatesPage({
         hydrateFromCache &&
         !nextQuery.trim() &&
         nextPage === 1 &&
+        pageSize === DEFAULT_PAGE_SIZE &&
         documentTypeFilter === "all" &&
         statusFilter === "all"
 
@@ -345,7 +349,7 @@ export function CertificatesPage({
           fetchMedicalDocumentsAction({
             query: nextQuery,
             page: nextPage,
-            pageSize: PAGE_SIZE,
+            pageSize,
             documentType: documentTypeFilter,
             status: statusFilter,
           }),
@@ -375,6 +379,7 @@ export function CertificatesPage({
       access.designation,
       documentTypeFilter,
       hydrateFromCache,
+      pageSize,
       statusFilter,
     ]
   )
@@ -707,6 +712,16 @@ export function CertificatesPage({
                 ))}
               </SelectContent>
             </Select>
+            <PageSizeSelect
+              value={pageSize}
+              options={PAGE_SIZE_OPTIONS}
+              disabled={isRefreshing}
+              onChange={(next) => {
+                setPageSize(next)
+                setPage(1)
+              }}
+              className="w-full sm:w-[124px]"
+            />
             {canCreateFromRepo ? (
               <Button className="h-9 shrink-0" onClick={openCreate}>
                 New Medical Certificate
@@ -899,40 +914,15 @@ export function CertificatesPage({
                 </TableBody>
               </Table>
 
-              {list.totalPages > 1 ? (
-                <div className="flex items-center justify-between gap-3 border-t px-4 py-3">
-                  <p className="text-xs text-muted-foreground">
-                    Page {list.page} of {list.totalPages} · {list.total}{" "}
-                    documents
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={list.page <= 1 || isRefreshing}
-                      onClick={() =>
-                        setPage((current) => Math.max(1, current - 1))
-                      }
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={
-                        list.page >= list.totalPages || isRefreshing
-                      }
-                      onClick={() =>
-                        setPage((current) =>
-                          Math.min(list.totalPages, current + 1)
-                        )
-                      }
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
+              <TablePagination
+                page={list.page}
+                totalPages={list.totalPages}
+                totalItems={list.total}
+                pageSize={pageSize}
+                itemLabel="document"
+                loading={isRefreshing}
+                onPageChange={setPage}
+              />
             </div>
           )}
         </CardContent>

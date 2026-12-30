@@ -11,7 +11,7 @@ export async function StaffCertificatesPage() {
         items: [],
         total: 0,
         page: 1,
-        pageSize: 10,
+        pageSize: 25,
         totalPages: 1,
       }}
       initialStats={{

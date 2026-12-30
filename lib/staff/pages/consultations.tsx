@@ -11,7 +11,7 @@ export async function StaffConsultationsPage() {
         items: [],
         total: 0,
         page: 1,
-        pageSize: 20,
+        pageSize: 50,
         totalPages: 1,
       }}
       initialStats={{

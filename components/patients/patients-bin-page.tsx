@@ -17,6 +17,7 @@ import {
 
 import { useConfirm } from "@/components/feedback/confirm-provider"
 import { DemoPageHeader } from "@/components/demo/demo-page"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelFrame,
   panelCardClassName,
@@ -86,7 +87,8 @@ import {
   type PatientRecordSortColumn,
 } from "@/types/patientRecord"
 
-const PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 50
+const PAGE_SIZE_OPTIONS = [25, 50, 100] as const
 const SEARCH_DEBOUNCE_MS = 300
 
 function BinTableSkeleton() {
@@ -130,6 +132,7 @@ export function PatientsBinPage({
     useState<ColumnSortDirection>("asc")
   const [list, setList] = useState(initialList)
   const [page, setPage] = useState(initialList.page ?? 1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [selectionScope, setSelectionScope] =
@@ -173,9 +176,10 @@ export function PatientsBinPage({
         q: debouncedQuery,
         sort: sortColumn,
         dir: activeSortDir,
+        size: pageSize,
         bin: true,
       }),
-    [activeSortDir, debouncedQuery, sortColumn]
+    [activeSortDir, debouncedQuery, pageSize, sortColumn]
   )
 
   const fetchListPage = useCallback(
@@ -183,7 +187,7 @@ export function PatientsBinPage({
       const result = await listArchivedPatientRecordsAction({
         query: debouncedQuery,
         page: nextPage,
-        pageSize: PAGE_SIZE,
+        pageSize,
         sortBy: sortColumn,
         sortDir: activeSortDir,
       })
@@ -193,7 +197,7 @@ export function PatientsBinPage({
             items: [],
             total: 0,
             page: 1,
-            pageSize: PAGE_SIZE,
+            pageSize,
             totalPages: 1,
           }
         }
@@ -202,7 +206,7 @@ export function PatientsBinPage({
       }
       return result.data
     },
-    [activeSortDir, debouncedQuery, sortColumn]
+    [activeSortDir, debouncedQuery, pageSize, sortColumn]
   )
 
   const loadPage = useCallback(
@@ -516,17 +520,29 @@ export function PatientsBinPage({
         <Card className={cn(panelCardClassName, "gap-0 py-0")}>
           <CardHeader className="flex flex-col gap-3 border-b pt-(--card-spacing) sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-base">Archived patients</CardTitle>
-            <div className="relative w-full sm:w-72">
-              <IconSearch
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                className="pl-8"
-                placeholder={PATIENT_SEARCH_PLACEHOLDER}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label={PATIENT_SEARCH_PLACEHOLDER}
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-72">
+                <IconSearch
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  className="pl-8"
+                  placeholder={PATIENT_SEARCH_PLACEHOLDER}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label={PATIENT_SEARCH_PLACEHOLDER}
+                />
+              </div>
+              <PageSizeSelect
+                value={pageSize}
+                options={PAGE_SIZE_OPTIONS}
+                disabled={isRefreshing}
+                onChange={(next) => {
+                  setPageSize(next)
+                  setPage(1)
+                }}
+                className="w-full sm:w-[124px]"
               />
             </div>
           </CardHeader>
@@ -740,43 +756,15 @@ export function PatientsBinPage({
                     })}
                   </TableBody>
                 </Table>
-                {list.totalPages > 1 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
-                    <p className="text-sm text-muted-foreground">
-                      Page {list.page} of {list.totalPages}
-                      <span className="text-muted-foreground/80">
-                        {" "}
-                        · {list.total} patient{list.total === 1 ? "" : "s"}
-                      </span>
-                    </p>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={list.page <= 1 || isRefreshing}
-                        onClick={() =>
-                          setPage((current) => Math.max(1, current - 1))
-                        }
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          list.page >= list.totalPages || isRefreshing
-                        }
-                        onClick={() =>
-                          setPage((current) =>
-                            Math.min(list.totalPages, current + 1)
-                          )
-                        }
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
+                <TablePagination
+                  page={list.page}
+                  totalPages={list.totalPages}
+                  totalItems={list.total}
+                  pageSize={pageSize}
+                  itemLabel="patient"
+                  loading={isRefreshing}
+                  onPageChange={setPage}
+                />
               </div>
             )}
           </CardContent>

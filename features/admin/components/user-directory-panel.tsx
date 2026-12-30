@@ -54,6 +54,7 @@ import {
   AlertTitle,
 } from "@/components/reui/alert"
 import { StatCard } from "@/components/shared/stat-card"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
@@ -98,7 +99,8 @@ type UserDirectoryPanelProps = {
   loadError?: string
 }
 
-const PAGE_SIZE = 10
+const DEFAULT_PAGE_SIZE = 10
+const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 
 type ManageResult =
   | { ok: true; message: string; warning?: string }
@@ -199,6 +201,7 @@ export function UserDirectoryPanel({
   const [total, setTotal] = useState(initialTotal ?? initialUsers.length)
   const [totalPages, setTotalPages] = useState(initialTotalPages ?? 1)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [pageLoading, setPageLoading] = useState(false)
   const [summary, setSummary] = useState(() => ({
     total: initialSummary?.total ?? initialUsers.length,
@@ -294,7 +297,7 @@ export function UserDirectoryPanel({
           status,
           role,
           page: nextPage,
-          pageSize: PAGE_SIZE,
+          pageSize,
           sortBy: sortColumn,
           sortDir: sortDirection === "desc" ? "desc" : "asc",
         })
@@ -318,7 +321,7 @@ export function UserDirectoryPanel({
         if (seq === requestSeqRef.current) setPageLoading(false)
       }
     },
-    [config.roles, deferredQuery, role, sortColumn, sortDirection, status]
+    [config.roles, deferredQuery, pageSize, role, sortColumn, sortDirection, status]
   )
 
   useEffect(() => {
@@ -343,12 +346,12 @@ export function UserDirectoryPanel({
   }, [initialSummary, initialTotal, initialTotalPages, initialUsers])
 
   const prevFilterScopeRef = useRef(
-    `${deferredQuery}|${role}|${status}|${sortColumn}|${sortDirection}`
+    `${deferredQuery}|${role}|${status}|${sortColumn}|${sortDirection}|${pageSize}`
   )
 
-  // Fetch on-demand when page, search, filters, or sort change (no duplicate fetch when resetting to page 1).
+  // Fetch on-demand when page, pageSize, search, filters, or sort change (no duplicate fetch when resetting to page 1).
   useEffect(() => {
-    const scope = `${deferredQuery}|${role}|${status}|${sortColumn}|${sortDirection}`
+    const scope = `${deferredQuery}|${role}|${status}|${sortColumn}|${sortDirection}|${pageSize}`
     if (skipFirstFetch.current) {
       skipFirstFetch.current = false
       prevFilterScopeRef.current = scope
@@ -366,6 +369,7 @@ export function UserDirectoryPanel({
     deferredQuery,
     fetchServerPage,
     page,
+    pageSize,
     role,
     sortColumn,
     sortDirection,
@@ -635,6 +639,16 @@ export function UserDirectoryPanel({
             {config.directoryTitle}
           </CardTitle>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <PageSizeSelect
+              value={pageSize}
+              options={PAGE_SIZE_OPTIONS}
+              disabled={pageLoading}
+              onChange={(next) => {
+                setPageSize(next)
+                setPage(1)
+              }}
+              className="w-full sm:w-[124px]"
+            />
             <div className="relative w-full sm:w-72">
               <IconSearch
                 className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -1040,40 +1054,15 @@ export function UserDirectoryPanel({
               ) : null}
             </TableBody>
           </Table>
-          {total > PAGE_SIZE || totalPages > 1 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 sm:px-5">
-              <p
-                className="text-xs text-muted-foreground tabular-nums sm:text-sm"
-                role="status"
-              >
-                Page {page} of {totalPages}
-                <span className="text-muted-foreground/80">
-                  {" "}
-                  · {total} account{total === 1 ? "" : "s"}
-                </span>
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={page <= 1 || pageLoading}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  Previous
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={page >= totalPages || pageLoading}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={pageSize}
+            itemLabel="account"
+            loading={pageLoading}
+            onPageChange={setPage}
+          />
         </CardContent>
       </Card>
 

@@ -215,7 +215,7 @@ export async function listConsultationFilterOptionsAction(): Promise<
 
 /** Single-flight cold-load bundle: one auth check + parallel list, stats, and filter options. */
 export async function loadConsultationsPageAction(
-  pageSize = 20
+  pageSize = 50
 ): Promise<
   ConsultationActionResult<{
     list: ConsultationListResult

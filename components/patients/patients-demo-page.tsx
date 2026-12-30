@@ -32,6 +32,7 @@ import {
 } from "@/lib/clinical/record-scope"
 import { PATIENT_SEARCH_PLACEHOLDER } from "@/lib/students/patient-search-copy"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelCell,
   PanelFrame,
@@ -127,7 +128,8 @@ import {
 } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 
-const PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 50
+const PAGE_SIZE_OPTIONS = [25, 50, 100] as const
 const SEARCH_DEBOUNCE_MS = 300
 
 type PatientRecordTypeFilter = PatientType | "all"
@@ -287,6 +289,7 @@ export function PatientsPage({
   const [page, setPage] = useState(
     () => sessionCached?.list.page ?? initialList.page ?? 1
   )
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [selectionScope, setSelectionScope] =
     useState<PatientSelectionScope>("none")
@@ -339,15 +342,16 @@ export function PatientsPage({
         type: patientTypeFilter,
         sort: sortColumn,
         dir: activeSortDir,
+        size: pageSize,
       }),
-    [activeSortDir, debouncedQuery, patientTypeFilter, sortColumn]
+    [activeSortDir, debouncedQuery, pageSize, patientTypeFilter, sortColumn]
   )
 
   const fetchListPage = useCallback(
     async (nextPage: number): Promise<PatientRecordListResult | null> => {
       const listResult = await searchPatientRecordsAction(debouncedQuery, {
         page: nextPage,
-        pageSize: PAGE_SIZE,
+        pageSize,
         patientType: patientTypeFilter,
         sortBy: sortColumn,
         sortDir: activeSortDir,
@@ -358,7 +362,7 @@ export function PatientsPage({
             items: [],
             total: 0,
             page: 1,
-            pageSize: PAGE_SIZE,
+            pageSize,
             totalPages: 1,
           }
         }
@@ -367,7 +371,7 @@ export function PatientsPage({
       }
       return listResult.data
     },
-    [activeSortDir, debouncedQuery, patientTypeFilter, sortColumn]
+    [activeSortDir, debouncedQuery, pageSize, patientTypeFilter, sortColumn]
   )
 
   const refreshStats = useCallback(async () => {
@@ -832,6 +836,16 @@ export function PatientsPage({
                 ))}
               </SelectContent>
             </Select>
+            <PageSizeSelect
+              value={pageSize}
+              options={PAGE_SIZE_OPTIONS}
+              disabled={isRefreshing}
+              onChange={(next) => {
+                setPageSize(next)
+                setPage(1)
+              }}
+              className="w-full sm:w-[124px]"
+            />
             {can(access.designation, "patients.table") ? (
               <div className="flex flex-wrap items-center gap-2">
                 <PatientImportSheet toolbar onImported={refreshAfterImport} />
@@ -1141,41 +1155,15 @@ export function PatientsPage({
                   })}
               </TableBody>
             </Table>
-            {list.totalPages > 1 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 sm:px-5">
-                <p className="text-xs text-muted-foreground tabular-nums sm:text-sm">
-                  Page {list.page} of {list.totalPages}
-                  <span className="text-muted-foreground/80">
-                    {" "}
-                    · {list.total} patient{list.total === 1 ? "" : "s"}
-                  </span>
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={list.page <= 1 || isRefreshing}
-                    onClick={() =>
-                      setPage((current) => Math.max(1, current - 1))
-                    }
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={list.page >= list.totalPages || isRefreshing}
-                    onClick={() =>
-                      setPage((current) =>
-                        Math.min(list.totalPages, current + 1)
-                      )
-                    }
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            ) : null}
+            <TablePagination
+              page={list.page}
+              totalPages={list.totalPages}
+              totalItems={list.total}
+              pageSize={pageSize}
+              itemLabel="patient"
+              loading={isRefreshing}
+              onPageChange={setPage}
+            />
             </div>
           )}
         </CardContent>
@@ -1226,7 +1214,7 @@ export function PatientsDemoPage(props: {
           items: [],
           total: 0,
           page: 1,
-          pageSize: PAGE_SIZE,
+          pageSize: DEFAULT_PAGE_SIZE,
           totalPages: 1,
         }
       }

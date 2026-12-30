@@ -12,7 +12,7 @@ export default async function StaffAnnouncementsPage() {
     items: [],
     total: 0,
     page: 1,
-    pageSize: 10,
+    pageSize: 6,
     totalPages: 1,
   }
 

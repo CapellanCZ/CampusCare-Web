@@ -15,7 +15,7 @@ export default async function StaffRequestsPage() {
         items: [],
         total: 0,
         page: 1,
-        pageSize: 10,
+        pageSize: 15,
         totalPages: 1,
       }}
       initialStats={{

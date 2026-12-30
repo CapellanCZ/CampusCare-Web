@@ -18,6 +18,7 @@ import { DeclineRequestDialog } from "@/components/requests/decline-request-dial
 import { RescheduleRequestDialog } from "@/components/requests/reschedule-request-dialog"
 import { ViewRequestDialog } from "@/components/requests/view-request-dialog"
 import { StudentIdSearchInput } from "@/components/shared/student-id-search-input"
+import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
 import { DemoPageHeader } from "@/components/demo/demo-page"
 import {
   RequestStatsStrip,
@@ -95,7 +96,8 @@ import { useStaffRealtimeRefresh } from "@/hooks/use-staff-realtime-refresh"
 import { STAFF_REALTIME_TABLES } from "@/lib/health/realtime"
 
 const SEARCH_DEBOUNCE_MS = 300
-const PAGE_SIZE = 10
+const DEFAULT_PAGE_SIZE = 15
+const PAGE_SIZE_OPTIONS = [15, 25, 50, 100] as const
 
 const REQUEST_SORTS = [
   { value: "priority", label: "Triage priority" },
@@ -215,6 +217,7 @@ export function RequestsPage({
   const [status, setStatus] = useState<string>("all")
   const [sort, setSort] = useState<RequestSort>("priority")
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [list, setList] = useState(cached?.list ?? initialList)
   const [stats, setStats] = useState(cached?.stats ?? initialStats)
   const [recentApproved, setRecentApproved] = useState<AppointmentRequest[]>(
@@ -303,6 +306,7 @@ export function RequestsPage({
     async (options?: {
       query?: string
       page?: number
+      pageSize?: number
       status?: string
       sort?: RequestSort
       showSkeleton?: boolean
@@ -310,6 +314,7 @@ export function RequestsPage({
     }) => {
       const nextQuery = options?.query ?? debouncedQuery
       const nextPage = options?.page ?? page
+      const nextPageSize = options?.pageSize ?? pageSize
       const nextStatus = options?.status ?? status
       const nextSort = options?.sort ?? sort
       const showSkeleton = Boolean(options?.showSkeleton)
@@ -317,6 +322,7 @@ export function RequestsPage({
       const isDefaultPage =
         !nextQuery.trim() &&
         nextPage === 1 &&
+        nextPageSize === DEFAULT_PAGE_SIZE &&
         nextStatus === "all" &&
         nextSort === "priority"
 
@@ -343,7 +349,7 @@ export function RequestsPage({
               : undefined,
           sort: nextSort,
           page: nextPage,
-          pageSize: PAGE_SIZE,
+          pageSize: nextPageSize,
         })
 
         if (!includeStats) {
@@ -396,6 +402,7 @@ export function RequestsPage({
       debouncedQuery,
       isNurse,
       page,
+      pageSize,
       persistLocal,
       sort,
       status,
@@ -442,11 +449,13 @@ export function RequestsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount hydrate only
   }, [access.designation, hydrateFromCache])
 
-  const prevRequestsScopeRef = useRef(`${debouncedQuery}|${status}|${sort}`)
+  const prevRequestsScopeRef = useRef(
+    `${debouncedQuery}|${status}|${sort}|${pageSize}`
+  )
 
-  // Fetch the requested page on-demand whenever page, status, sort, or search changes.
+  // Fetch the requested page on-demand whenever page, pageSize, status, sort, or search changes.
   useEffect(() => {
-    const scope = `${debouncedQuery}|${status}|${sort}`
+    const scope = `${debouncedQuery}|${status}|${sort}|${pageSize}`
     if (skipNextFetch.current) {
       skipNextFetch.current = false
       prevRequestsScopeRef.current = scope
@@ -463,11 +472,20 @@ export function RequestsPage({
     void reconcileFromServer({
       query: debouncedQuery,
       page,
+      pageSize,
       status,
       sort,
       includeStats: false,
     })
-  }, [debouncedQuery, hydrateFromCache, page, reconcileFromServer, sort, status])
+  }, [
+    debouncedQuery,
+    hydrateFromCache,
+    page,
+    pageSize,
+    reconcileFromServer,
+    sort,
+    status,
+  ])
 
   const pageRows = list.items
   const totalCount = list.total
@@ -662,6 +680,16 @@ export function RequestsPage({
                             ))}
                           </SelectContent>
                         </Select>
+                        <PageSizeSelect
+                          value={pageSize}
+                          options={PAGE_SIZE_OPTIONS}
+                          disabled={loading}
+                          onChange={(next) => {
+                            setPageSize(next)
+                            setPage(1)
+                          }}
+                          className="w-full sm:w-[124px]"
+                        />
                       </div>
                     ) : null}
                   </CardHeader>
@@ -704,7 +732,7 @@ export function RequestsPage({
                               key={row.id}
                               request={row}
                               index={
-                                (safePage - 1) * PAGE_SIZE + rowIndex + 1
+                                (safePage - 1) * pageSize + rowIndex + 1
                               }
                               canViewDetails={canViewDetails}
                               canApprove={canApprove}
@@ -714,45 +742,15 @@ export function RequestsPage({
                             />
                           ))}
                         </div>
-                        {totalCount > PAGE_SIZE || totalPages > 1 ? (
-                          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 sm:px-5">
-                            <p
-                              className="text-xs text-muted-foreground tabular-nums sm:text-sm"
-                              role="status"
-                            >
-                              Page {safePage} of {totalPages}
-                              <span className="text-muted-foreground/80">
-                                {" "}
-                                · {totalCount} request
-                                {totalCount === 1 ? "" : "s"}
-                              </span>
-                            </p>
-                            <div className="flex gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={safePage <= 1 || loading}
-                                onClick={() =>
-                                  setPage((p) => Math.max(1, p - 1))
-                                }
-                              >
-                                Previous
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={safePage >= totalPages || loading}
-                                onClick={() =>
-                                  setPage((p) => Math.min(totalPages, p + 1))
-                                }
-                              >
-                                Next
-                              </Button>
-                            </div>
-                          </div>
-                        ) : null}
+                        <TablePagination
+                          page={safePage}
+                          totalPages={totalPages}
+                          totalItems={totalCount}
+                          pageSize={pageSize}
+                          itemLabel="request"
+                          loading={loading}
+                          onPageChange={setPage}
+                        />
                       </>
                     )}
                   </CardContent>

@@ -16,7 +16,7 @@ export type CertificatesPageBundle = {
   stats: MedicalCertificateStats
 }
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 25
 
 export function getCachedCertificates(
   role: ClinicDesignation

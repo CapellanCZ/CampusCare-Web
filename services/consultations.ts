@@ -21,7 +21,7 @@ import {
   type UpdateConsultationInput,
 } from "@/types/consultation"
 
-const DEFAULT_PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 50
 
 const SELECT_WITH_PATIENT = `
   id,
@@ -208,7 +208,7 @@ export async function getConsultations(
 ): Promise<ConsultationListResult> {
   const supabase = await getClient(client)
   const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
   const queryText = params.query?.trim() ?? ""
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -484,54 +484,47 @@ export async function getConsultationStatsForClinician(
 ): Promise<ConsultationStats> {
   const supabase = await getClient(client)
   const { startIso, endIso, isoDate } = manilaDayBounds()
+  const roleFilter = `provider_type.eq.${role},and(provider_type.is.null,station.eq.${role})`
 
-  const { data, error } = await supabase
-    .from("consultations")
-    .select(
-      "id, status, station, provider_type, consultation_date, updated_at"
-    )
+  // Parallel SQL-filtered HEAD counts transfer 0 row bytes even at 100,000+ rows.
+  const [openResult, waitingResult, ongoingResult, completedResult] =
+    await Promise.all([
+      supabase
+        .from("consultations")
+        .select("id", { count: "exact", head: true })
+        .or(roleFilter)
+        .gte("consultation_date", `${isoDate}T00:00:00+08:00`)
+        .lte("consultation_date", `${isoDate}T23:59:59.999+08:00`)
+        .neq("status", "completed"),
+      supabase
+        .from("consultations")
+        .select("id", { count: "exact", head: true })
+        .or(roleFilter)
+        .eq("status", "waiting"),
+      supabase
+        .from("consultations")
+        .select("id", { count: "exact", head: true })
+        .or(roleFilter)
+        .eq("status", "ongoing"),
+      supabase
+        .from("consultations")
+        .select("id", { count: "exact", head: true })
+        .or(roleFilter)
+        .eq("status", "completed")
+        .gte("updated_at", startIso)
+        .lte("updated_at", endIso),
+    ])
 
-  if (error) mapError(error)
-
-  const rows = (data ?? []).filter((row) =>
-    consultationMatchesProviderRole(
-      {
-        providerType:
-          row.provider_type === "dentist" || row.provider_type === "physician"
-            ? row.provider_type
-            : null,
-        station: row.station as string | null,
-      },
-      role
-    )
-  )
-
-  const waiting = rows.filter(
-    (r) => normalizeConsultationStatus(String(r.status)) === "waiting"
-  ).length
-  const ongoing = rows.filter(
-    (r) => normalizeConsultationStatus(String(r.status)) === "ongoing"
-  ).length
-  const completedToday = rows.filter((r) => {
-    if (normalizeConsultationStatus(String(r.status)) !== "completed") {
-      return false
-    }
-    const updated = (r.updated_at as string | null) ?? ""
-    return updated >= startIso && updated <= endIso
-  }).length
-  const openToday = rows.filter((r) => {
-    const day = String(r.consultation_date ?? "").slice(0, 10)
-    return (
-      day === isoDate &&
-      normalizeConsultationStatus(String(r.status)) !== "completed"
-    )
-  }).length
+  if (openResult.error) mapError(openResult.error)
+  if (waitingResult.error) mapError(waitingResult.error)
+  if (ongoingResult.error) mapError(ongoingResult.error)
+  if (completedResult.error) mapError(completedResult.error)
 
   return {
-    openToday,
-    awaitingAssessment: waiting,
-    inProgress: ongoing,
-    completedToday,
+    openToday: openResult.count ?? 0,
+    awaitingAssessment: waitingResult.count ?? 0,
+    inProgress: ongoingResult.count ?? 0,
+    completedToday: completedResult.count ?? 0,
   }
 }
 
@@ -655,13 +648,29 @@ export async function completeConsultationVisit(
   return consultationFromJson(data as ConsultationJson)
 }
 
+const FILTER_OPTIONS_TTL_MS = 5 * 60 * 1000
+let filterOptionsCache: {
+  data: { providers: string[]; stations: string[] }
+  savedAt: number
+} | null = null
+
 export async function listConsultationFilterOptions(
   client?: SupabaseClient
 ): Promise<{ providers: string[]; stations: string[] }> {
+  if (
+    filterOptionsCache &&
+    Date.now() - filterOptionsCache.savedAt < FILTER_OPTIONS_TTL_MS
+  ) {
+    return filterOptionsCache.data
+  }
+
   const supabase = await getClient(client)
+  // Bound scan to recent 500 rows so large consultation histories stay fast.
   const { data, error } = await supabase
     .from("consultations")
     .select("provider_name, station")
+    .order("updated_at", { ascending: false })
+    .limit(500)
 
   if (error) mapError(error)
 
@@ -672,8 +681,10 @@ export async function listConsultationFilterOptions(
     if (row.station?.trim()) stations.add(row.station.trim())
   }
 
-  return {
+  const result = {
     providers: Array.from(providers).sort((a, b) => a.localeCompare(b)),
     stations: Array.from(stations).sort((a, b) => a.localeCompare(b)),
   }
+  filterOptionsCache = { data: result, savedAt: Date.now() }
+  return result
 }

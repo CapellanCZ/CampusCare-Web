@@ -231,7 +231,7 @@ export async function deleteMedicalCertificateAction(
 
 /** Single-flight cold-load bundle: one auth check + parallel documents list & stats. */
 export async function loadCertificatesPageAction(
-  pageSize = 10
+  pageSize = 25
 ): Promise<
   MedicalCertificateActionResult<{
     list: MedicalDocumentListResult

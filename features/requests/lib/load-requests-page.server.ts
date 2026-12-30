@@ -10,7 +10,7 @@ import { RECENTLY_APPROVED_LIMIT } from "@/features/requests/lib/recently-approv
 import { NURSE_REQUEST_TAB_STATUSES } from "@/types/appointmentRequest"
 import type { RequestsPageBundle } from "@/features/requests/lib/requests-page-types"
 
-const QUEUE_PAGE_SIZE = 10
+const QUEUE_PAGE_SIZE = 15
 
 /** RSC + server-action shared loader (page 1 list + stats + recent approved). */
 export async function loadRequestsPageData(

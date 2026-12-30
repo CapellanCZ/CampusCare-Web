@@ -21,7 +21,7 @@ import {
   type PatientRecordStats,
 } from "@/types/patientRecord"
 
-const DEFAULT_PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 50
 
 type CountJoin = { count: number | null } | { count: number | null }[] | null
 
@@ -287,7 +287,7 @@ export async function listDirectoryPatientRecords(
 ): Promise<PatientRecordListResult> {
   const supabase = client ?? (await createClient())
   const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
   const query = (params.query ?? "").trim()
   const patientTypeFilter = params.patientType ?? "all"
   const sortBy = params.sortBy ?? "patient"
@@ -407,7 +407,7 @@ export async function listArchivedDirectoryPatientRecords(
 ): Promise<PatientRecordListResult> {
   const supabase = client ?? (await createClient())
   const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
   const query = (params.query ?? "").trim()
   const patientTypeFilter = params.patientType ?? "all"
   const sortBy = params.sortBy ?? "patient"

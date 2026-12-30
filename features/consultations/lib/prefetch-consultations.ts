@@ -20,7 +20,7 @@ export type ConsultationsPageBundle = {
   stations: string[]
 }
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 50
 
 export function getCachedConsultations(
   role: ClinicDesignation

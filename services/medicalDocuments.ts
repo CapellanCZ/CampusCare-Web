@@ -322,7 +322,7 @@ export async function getMedicalDocuments(
 ): Promise<MedicalDocumentListResult> {
   const supabase = await getClient(client)
   const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? 10))
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 25))
   const queryText = params.query?.trim().toLowerCase() ?? ""
 
   let request = supabase

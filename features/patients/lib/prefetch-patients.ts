@@ -18,7 +18,7 @@ export type PatientsPageBundle = {
   stats: PatientRecordStats
 }
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 50
 
 export function getCachedPatients(
   role: ClinicDesignation

@@ -24,6 +24,12 @@ export const ATTACHMENT_ACCEPT =
 
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024
 
+/** Announcement uploads: images only (JPG, PNG, WEBP), max 5 MB each. */
+export const ANNOUNCEMENT_IMAGE_ACCEPT =
+  ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+
+export const MAX_ANNOUNCEMENT_IMAGE_BYTES = 5 * 1024 * 1024
+
 export type AttachmentKind = "image" | "document"
 
 export function isImageMime(mime: string): boolean {
@@ -44,6 +50,24 @@ export function formatFileSize(bytes: number): string {
 export function sanitizeFileName(name: string): string {
   const trimmed = name.trim().replace(/[\\/]+/g, "-")
   return trimmed.slice(0, 180) || "file"
+}
+
+export function validateAnnouncementImageFile(file: File): string | null {
+  if (file.size <= 0) return "Image file is empty."
+  if (file.size > MAX_ANNOUNCEMENT_IMAGE_BYTES) {
+    return "Image must be 5 MB or smaller."
+  }
+  const mime = (file.type || "").toLowerCase()
+  const lowerName = (file.name || "").toLowerCase()
+  const validExt =
+    lowerName.endsWith(".jpg") ||
+    lowerName.endsWith(".jpeg") ||
+    lowerName.endsWith(".png") ||
+    lowerName.endsWith(".webp")
+  if (!isImageMime(mime) && !(mime === "" && validExt)) {
+    return "Only JPG, PNG, and WEBP images are allowed."
+  }
+  return null
 }
 
 export function validateAttachmentFile(file: File): string | null {
