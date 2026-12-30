@@ -5,6 +5,7 @@ import {
   CERTIFICATION_STATUS_OPTIONS,
 } from "@/features/medical-documents/lib/document-labels"
 import type { MedicalCertificationPayload } from "@/types/medicalDocument"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -64,12 +65,11 @@ export function MedicalCertificationForm({
 
       <div className="space-y-2">
         <Label htmlFor="exam-date">Date of examination</Label>
-        <Input
+        <DatePicker
           id="exam-date"
-          type="date"
           value={value.dateOfExamination ?? ""}
-          onChange={(e) =>
-            onChange({ ...value, dateOfExamination: e.target.value })
+          onChange={(next) =>
+            onChange({ ...value, dateOfExamination: next })
           }
         />
       </div>

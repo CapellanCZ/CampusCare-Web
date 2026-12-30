@@ -8,6 +8,7 @@ import { Badge } from "@/components/reui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { TimePicker } from "@/components/ui/time-picker"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -135,20 +136,19 @@ export function PhysicianSchedulePage({ workspace }: SchedulePageProps) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="start">Start</Label>
-                <Input
+                <TimePicker
                   id="start"
-                  type="time"
                   value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
+                  onChange={setStartTime}
                 />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="end">End</Label>
-                <Input
+                <TimePicker
                   id="end"
-                  type="time"
                   value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
+                  onChange={setEndTime}
+                  align="end"
                 />
               </div>
             </div>

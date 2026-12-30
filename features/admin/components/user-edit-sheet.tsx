@@ -23,6 +23,7 @@ import { isLicensedProfessionalRole } from "@/features/admin/types/user-manageme
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { TimePicker } from "@/components/ui/time-picker"
 import {
   Select,
   SelectContent,
@@ -308,18 +309,17 @@ export function UserEditSheet({
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
-                  type="time"
+                <TimePicker
                   value={startTime}
-                  onChange={(event) => setStartTime(event.target.value)}
+                  onChange={setStartTime}
                   disabled={pending || loading}
                   aria-label="Start time"
                 />
-                <Input
-                  type="time"
+                <TimePicker
                   value={endTime}
-                  onChange={(event) => setEndTime(event.target.value)}
+                  onChange={setEndTime}
                   disabled={pending || loading}
+                  align="end"
                   aria-label="End time"
                 />
                 <Button

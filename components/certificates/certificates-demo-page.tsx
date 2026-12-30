@@ -30,7 +30,7 @@ import { CertificateFormSheet } from "@/components/certificates/certificate-form
 import { StudentIdSearchInput } from "@/components/shared/student-id-search-input"
 import { DENTIST_PATIENT_SEARCH_PLACEHOLDER } from "@/lib/students/patient-search-copy"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
-import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
+import { TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelCell,
   PanelFrame,
@@ -531,17 +531,17 @@ export function CertificatesPage({
       items: prev.items.map((item) =>
         item.id === certificate.id
           ? {
-              ...item,
-              purpose: certificate.purpose,
-              doctorName: certificate.doctorName,
-              remarks: certificate.remarks,
-              status: normalizeDocumentStatus(certificate.status),
-              issuedAt: certificate.issuedAt,
-              validUntil: certificate.validUntil,
-              certificateType: certificate.certificateType,
-              documentNumber: certificate.certificateNumber,
-              updatedAt: certificate.updatedAt,
-            }
+            ...item,
+            purpose: certificate.purpose,
+            doctorName: certificate.doctorName,
+            remarks: certificate.remarks,
+            status: normalizeDocumentStatus(certificate.status),
+            issuedAt: certificate.issuedAt,
+            validUntil: certificate.validUntil,
+            certificateType: certificate.certificateType,
+            documentNumber: certificate.certificateNumber,
+            updatedAt: certificate.updatedAt,
+          }
           : item
       ),
     }))
@@ -607,326 +607,321 @@ export function CertificatesPage({
             </PanelCell>
           ) : null}
           <PanelCell>
-      <Card className={cn(panelCardClassName, "min-w-0 gap-0 py-0 shadow-none dark:ring-0")}>
-        <CardHeader className="gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
-          <div className="min-w-0">
-            <CardTitle className="text-base">
-              Document repository
-              {cardsLevel === "view" ? (
-                <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  (view only)
-                </span>
-              ) : null}
-            </CardTitle>
-            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-              {list.total} document{list.total === 1 ? "" : "s"}
-              {documentTypeFilter !== "all"
-                ? ` · ${DOCUMENT_TYPE_LABELS[documentTypeFilter]}`
-                : ""}
-              {statusFilter !== "all"
-                ? ` · ${documentStatusLabel(statusFilter)}`
-                : ""}
-              {debouncedQuery.trim() ? " matching search" : ""}
-            </p>
-          </div>
-          <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            {can(d, "certificates.search_patient") ? (
-              d === "nurse" || d === "physician" ? (
-                <StudentIdSearchInput
-                  className="w-full sm:w-56 lg:w-64"
-                  value={query}
-                  onChange={setQuery}
-                  placeholder="Search by student ID number"
-                  aria-label="Search by student ID number"
-                />
-              ) : (
-                <Input
-                  className="h-9 w-full sm:w-56 lg:w-64"
-                  placeholder={
-                    d === "dentist"
-                      ? DENTIST_PATIENT_SEARCH_PLACEHOLDER
-                      : "Search by Student ID"
-                  }
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  aria-label={
-                    d === "dentist"
-                      ? DENTIST_PATIENT_SEARCH_PLACEHOLDER
-                      : "Search by Student ID"
-                  }
-                />
-              )
-            ) : null}
-            <Select
-              value={documentTypeFilter}
-              items={selectItemsRecord([
-                { value: "all", label: "All types" },
-                ...MEDICAL_DOCUMENT_TYPES.map((type) => ({
-                  value: type,
-                  label: DOCUMENT_TYPE_LABELS[type],
-                })),
-              ])}
-              onValueChange={(value) => {
-                setDocumentTypeFilter(value as MedicalDocumentType | "all")
-                setPage(1)
-              }}
-            >
-              <SelectTrigger
-                className="h-9 w-full shrink-0 sm:w-40"
-                aria-label="Filter by document type"
-              >
-                <SelectValue placeholder="Document type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All types</SelectItem>
-                {MEDICAL_DOCUMENT_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {DOCUMENT_TYPE_LABELS[type]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={statusFilter}
-              items={selectItemsRecord([
-                { value: "all", label: "All statuses" },
-                ...DOCUMENT_STATUS_FILTER_OPTIONS,
-              ])}
-              onValueChange={(value) => {
-                setStatusFilter(value as MedicalDocumentStatus | "all")
-                setPage(1)
-              }}
-            >
-              <SelectTrigger
-                className="h-9 w-full shrink-0 sm:w-36"
-                aria-label="Filter by status"
-              >
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                {DOCUMENT_STATUS_FILTER_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <PageSizeSelect
-              value={pageSize}
-              options={PAGE_SIZE_OPTIONS}
-              disabled={isRefreshing}
-              onChange={(next) => {
-                setPageSize(next)
-                setPage(1)
-              }}
-              className="w-full sm:w-[124px]"
-            />
-            {canCreateFromRepo ? (
-              <Button className="h-9 shrink-0" onClick={openCreate}>
-                New Medical Certificate
-              </Button>
-            ) : null}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {showInitialSkeleton ? (
-            <CertificatesTableSkeleton />
-          ) : !hasRows ? (
-            <Empty className="border-0">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IconFileText />
-                </EmptyMedia>
-                <EmptyTitle>No medical documents found.</EmptyTitle>
-                <EmptyDescription>
-                  {d === "physician" || d === "dentist"
-                    ? "Issue documents from an active consultation visit."
-                    : "No medical documents available."}
-                </EmptyDescription>
-              </EmptyHeader>
-              {canCreateFromRepo ? (
-                <EmptyContent>
-                  <Button onClick={openCreate}>New Medical Certificate</Button>
-                </EmptyContent>
-              ) : null}
-            </Empty>
-          ) : (
-            <div
-              className={staleListBusyClassName(isRefreshing)}
-              aria-busy={isRefreshing || undefined}
-            >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[28%] min-w-[10rem] pl-4 sm:pl-5">
-                      Patient
-                    </TableHead>
-                    <TableHead className="w-[14%]">Type</TableHead>
-                    <TableHead className="w-[28%]">Issued</TableHead>
-                    <TableHead className="w-[12%]">Status</TableHead>
-                    <TableHead className="w-[18%] pr-4 text-right sm:pr-5">
-                      Actions
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="max-w-0 pl-4 sm:pl-5">
-                        <p className="truncate font-medium text-foreground">
-                          {row.patient.fullName}
-                        </p>
-                        <p className="text-xs tabular-nums text-muted-foreground">
-                          {row.patient.studentId ?? "—"}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="secondary"
-                          className="max-w-full truncate font-normal"
-                        >
-                          {documentTypeLabel(row)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <p className="text-sm tabular-nums">
-                          {formatCertificateDateTime(row.issuedAt)}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {row.documentNumber} · {row.doctorName ?? "—"}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge
-                          label={documentStatusLabel(row.status)}
-                          toneClassName={
-                            STATUS_BADGE_TONE[
-                              documentStatusToneKey(row.status)
-                            ]
-                          }
-                          dotClassName={
-                            STATUS_BADGE_DOT[
-                              documentStatusToneKey(row.status)
-                            ]
-                          }
-                        />
-                      </TableCell>
-                      <TableCell className="pr-4 sm:pr-5">
-                        <div className="flex flex-wrap justify-end gap-0.5">
-                          {can(d, "certificates.view_history") ||
-                          can(d, "certificates.preview") ? (
-                            <Button
-                              size="icon-sm"
-                              variant="ghost"
-                              className="size-8 text-foreground/70 hover:text-foreground"
-                              aria-label="View document"
-                              title="View"
-                              onClick={() => openFilePreview(row)}
-                            >
-                              <IconEye className="size-4" aria-hidden />
-                            </Button>
-                          ) : null}
-                          {can(d, "certificates.view_history") ? (
-                            <Button
-                              size="icon-sm"
-                              variant="ghost"
-                              className="size-8 text-foreground/70 hover:text-foreground"
-                              aria-label="Document details"
-                              title="Details"
-                              onClick={() => openDocumentDetails(row)}
-                            >
-                              <IconInfoCircle className="size-4" aria-hidden />
-                            </Button>
-                          ) : null}
-                          {canCreateFromRepo ? (
-                            <Button
-                              size="icon-sm"
-                              variant="outline"
-                              className="size-7"
-                              aria-label="Edit document"
-                              title="Edit"
-                              onClick={() =>
-                                openEdit(row as unknown as MedicalCertificate)
-                              }
-                            >
-                              <IconPencil className="size-3.5" aria-hidden />
-                            </Button>
-                          ) : null}
-                          {canPrint &&
-                          row.status !== "draft" &&
-                          row.status !== "voided" ? (
-                            <Button
-                              size="icon-sm"
-                              className="size-7"
-                              onClick={() => handlePrintRow(row)}
-                              aria-label="Print document"
-                              title="Print"
-                            >
-                              <IconPrinter className="size-3.5" aria-hidden />
-                            </Button>
-                          ) : null}
-                          {can(d, "certificates.download_pdf") &&
-                          d !== "physician" &&
-                          d !== "dentist" &&
-                          row.status !== "draft" &&
-                          row.status !== "voided" ? (
-                            <Button
-                              size="icon-sm"
-                              variant="secondary"
-                              className="size-7"
-                              onClick={() => {
-                                setPrintDoc(row)
-                                openFilePreview(row)
-                                triggerMedicalDocumentPrint(
-                                  isHalfBondDocument(row)
-                                    ? "half-bond"
-                                    : "full-page"
-                                )
-                              }}
-                              aria-label="Export PDF"
-                              title="PDF"
-                            >
-                              <IconFileTypePdf
-                                className="size-3.5"
-                                aria-hidden
+            <Card className={cn(panelCardClassName, "min-w-0 gap-0 py-0 shadow-none dark:ring-0")}>
+              <CardHeader className="gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+                <div className="min-w-0">
+                  <CardTitle className="text-base">
+                    Document repository
+                    {cardsLevel === "view" ? (
+                      <span className="ml-2 text-sm font-normal text-muted-foreground">
+                        (view only)
+                      </span>
+                    ) : null}
+                  </CardTitle>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    {list.total} document{list.total === 1 ? "" : "s"}
+                    {documentTypeFilter !== "all"
+                      ? ` · ${DOCUMENT_TYPE_LABELS[documentTypeFilter]}`
+                      : ""}
+                    {statusFilter !== "all"
+                      ? ` · ${documentStatusLabel(statusFilter)}`
+                      : ""}
+                    {debouncedQuery.trim() ? " matching search" : ""}
+                  </p>
+                </div>
+                <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                  {can(d, "certificates.search_patient") ? (
+                    d === "nurse" || d === "physician" ? (
+                      <StudentIdSearchInput
+                        className="w-full sm:w-56 lg:w-64"
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Search by student ID number"
+                        aria-label="Search by student ID number"
+                      />
+                    ) : (
+                      <Input
+                        className="h-9 w-full sm:w-56 lg:w-64"
+                        placeholder={
+                          d === "dentist"
+                            ? DENTIST_PATIENT_SEARCH_PLACEHOLDER
+                            : "Search by Student ID"
+                        }
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        aria-label={
+                          d === "dentist"
+                            ? DENTIST_PATIENT_SEARCH_PLACEHOLDER
+                            : "Search by Student ID"
+                        }
+                      />
+                    )
+                  ) : null}
+                  <Select
+                    value={documentTypeFilter}
+                    items={selectItemsRecord([
+                      { value: "all", label: "All types" },
+                      ...MEDICAL_DOCUMENT_TYPES.map((type) => ({
+                        value: type,
+                        label: DOCUMENT_TYPE_LABELS[type],
+                      })),
+                    ])}
+                    onValueChange={(value) => {
+                      setDocumentTypeFilter(value as MedicalDocumentType | "all")
+                      setPage(1)
+                    }}
+                  >
+                    <SelectTrigger
+                      className="h-9 w-full shrink-0 sm:w-40"
+                      aria-label="Filter by document type"
+                    >
+                      <SelectValue placeholder="Document type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All types</SelectItem>
+                      {MEDICAL_DOCUMENT_TYPES.map((type) => (
+                        <SelectItem key={type} value={type}>
+                          {DOCUMENT_TYPE_LABELS[type]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={statusFilter}
+                    items={selectItemsRecord([
+                      { value: "all", label: "All statuses" },
+                      ...DOCUMENT_STATUS_FILTER_OPTIONS,
+                    ])}
+                    onValueChange={(value) => {
+                      setStatusFilter(value as MedicalDocumentStatus | "all")
+                      setPage(1)
+                    }}
+                  >
+                    <SelectTrigger
+                      className="h-9 w-full shrink-0 sm:w-36"
+                      aria-label="Filter by status"
+                    >
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All statuses</SelectItem>
+                      {DOCUMENT_STATUS_FILTER_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {canCreateFromRepo ? (
+                    <Button className="h-9 shrink-0" onClick={openCreate}>
+                      New Medical Certificate
+                    </Button>
+                  ) : null}
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                {showInitialSkeleton ? (
+                  <CertificatesTableSkeleton />
+                ) : !hasRows ? (
+                  <Empty className="border-0">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <IconFileText />
+                      </EmptyMedia>
+                      <EmptyTitle>No medical documents found.</EmptyTitle>
+                      <EmptyDescription>
+                        {d === "physician" || d === "dentist"
+                          ? "Issue documents from an active consultation visit."
+                          : "No medical documents available."}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    {canCreateFromRepo ? (
+                      <EmptyContent>
+                        <Button onClick={openCreate}>New Medical Certificate</Button>
+                      </EmptyContent>
+                    ) : null}
+                  </Empty>
+                ) : (
+                  <div
+                    className={staleListBusyClassName(isRefreshing)}
+                    aria-busy={isRefreshing || undefined}
+                  >
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-[28%] min-w-[10rem] pl-4 sm:pl-5">
+                            Patient
+                          </TableHead>
+                          <TableHead className="w-[14%]">Type</TableHead>
+                          <TableHead className="w-[28%]">Issued</TableHead>
+                          <TableHead className="w-[12%]">Status</TableHead>
+                          <TableHead className="w-[18%] pr-4 text-right sm:pr-5">
+                            Actions
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((row) => (
+                          <TableRow key={row.id}>
+                            <TableCell className="max-w-0 pl-4 sm:pl-5">
+                              <p className="truncate font-medium text-foreground">
+                                {row.patient.fullName}
+                              </p>
+                              <p className="text-xs tabular-nums text-muted-foreground">
+                                {row.patient.studentId ?? "—"}
+                              </p>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="secondary"
+                                className="max-w-full truncate font-normal"
+                              >
+                                {documentTypeLabel(row)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <p className="text-sm tabular-nums">
+                                {formatCertificateDateTime(row.issuedAt)}
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {row.documentNumber} · {row.doctorName ?? "—"}
+                              </p>
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge
+                                label={documentStatusLabel(row.status)}
+                                toneClassName={
+                                  STATUS_BADGE_TONE[
+                                  documentStatusToneKey(row.status)
+                                  ]
+                                }
+                                dotClassName={
+                                  STATUS_BADGE_DOT[
+                                  documentStatusToneKey(row.status)
+                                  ]
+                                }
                               />
-                            </Button>
-                          ) : null}
-                          {canCreateFromRepo ? (
-                            <Button
-                              size="icon-sm"
-                              variant="destructive"
-                              className="size-7"
-                              aria-label="Delete document"
-                              title="Delete"
-                              onClick={() =>
-                                openDelete(row as unknown as MedicalCertificate)
-                              }
-                            >
-                              <IconTrash className="size-3.5" aria-hidden />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                            </TableCell>
+                            <TableCell className="pr-4 sm:pr-5">
+                              <div className="flex flex-wrap justify-end gap-0.5">
+                                {can(d, "certificates.view_history") ||
+                                  can(d, "certificates.preview") ? (
+                                  <Button
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    className="size-8 text-foreground/70 hover:text-foreground"
+                                    aria-label="View document"
+                                    title="View"
+                                    onClick={() => openFilePreview(row)}
+                                  >
+                                    <IconEye className="size-4" aria-hidden />
+                                  </Button>
+                                ) : null}
+                                {can(d, "certificates.view_history") ? (
+                                  <Button
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    className="size-8 text-foreground/70 hover:text-foreground"
+                                    aria-label="Document details"
+                                    title="Details"
+                                    onClick={() => openDocumentDetails(row)}
+                                  >
+                                    <IconInfoCircle className="size-4" aria-hidden />
+                                  </Button>
+                                ) : null}
+                                {canCreateFromRepo ? (
+                                  <Button
+                                    size="icon-sm"
+                                    variant="outline"
+                                    className="size-7"
+                                    aria-label="Edit document"
+                                    title="Edit"
+                                    onClick={() =>
+                                      openEdit(row as unknown as MedicalCertificate)
+                                    }
+                                  >
+                                    <IconPencil className="size-3.5" aria-hidden />
+                                  </Button>
+                                ) : null}
+                                {canPrint &&
+                                  row.status !== "draft" &&
+                                  row.status !== "voided" ? (
+                                  <Button
+                                    size="icon-sm"
+                                    className="size-7"
+                                    onClick={() => handlePrintRow(row)}
+                                    aria-label="Print document"
+                                    title="Print"
+                                  >
+                                    <IconPrinter className="size-3.5" aria-hidden />
+                                  </Button>
+                                ) : null}
+                                {can(d, "certificates.download_pdf") &&
+                                  d !== "physician" &&
+                                  d !== "dentist" &&
+                                  row.status !== "draft" &&
+                                  row.status !== "voided" ? (
+                                  <Button
+                                    size="icon-sm"
+                                    variant="secondary"
+                                    className="size-7"
+                                    onClick={() => {
+                                      setPrintDoc(row)
+                                      openFilePreview(row)
+                                      triggerMedicalDocumentPrint(
+                                        isHalfBondDocument(row)
+                                          ? "half-bond"
+                                          : "full-page"
+                                      )
+                                    }}
+                                    aria-label="Export PDF"
+                                    title="PDF"
+                                  >
+                                    <IconFileTypePdf
+                                      className="size-3.5"
+                                      aria-hidden
+                                    />
+                                  </Button>
+                                ) : null}
+                                {canCreateFromRepo ? (
+                                  <Button
+                                    size="icon-sm"
+                                    variant="destructive"
+                                    className="size-7"
+                                    aria-label="Delete document"
+                                    title="Delete"
+                                    onClick={() =>
+                                      openDelete(row as unknown as MedicalCertificate)
+                                    }
+                                  >
+                                    <IconTrash className="size-3.5" aria-hidden />
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
 
-              <TablePagination
-                page={list.page}
-                totalPages={list.totalPages}
-                totalItems={list.total}
-                pageSize={pageSize}
-                itemLabel="document"
-                loading={isRefreshing}
-                onPageChange={setPage}
-              />
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    <TablePagination
+                      page={list.page}
+                      totalPages={list.totalPages}
+                      totalItems={list.total}
+                      pageSize={pageSize}
+                      pageSizeOptions={PAGE_SIZE_OPTIONS}
+                      itemLabel="document"
+                      loading={isRefreshing}
+                      onPageChange={setPage}
+                      onPageSizeChange={(next) => {
+                        setPageSize(next)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </PanelCell>
         </PanelGrid>
       </PanelFrame>

@@ -82,19 +82,31 @@ export function AnnouncementNewsCard({
     >
       <div
         className={cn(
-          "relative shrink-0 overflow-hidden bg-muted",
-          isList && "aspect-square w-20 sm:w-28 sm:aspect-[5/4]",
-          isDense && "aspect-[16/11] w-full",
-          layout === "card" && "aspect-[16/10] w-full"
+          "relative shrink-0 overflow-hidden bg-muted/40",
+          isList
+            ? "aspect-square w-20 border-r border-border/60 sm:w-28 sm:aspect-[5/4]"
+            : "border-b border-border/60",
+          isDense && "aspect-[4/3] w-full",
+          layout === "card" && "aspect-[4/3] w-full"
         )}
       >
         {cover ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={cover}
-            alt=""
-            className="size-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
-          />
+          <>
+            {/* Soft ambient backdrop fills letterbox areas for portrait/square posters */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cover}
+              alt=""
+              aria-hidden
+              className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-25 blur-xl select-none"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cover}
+              alt=""
+              className="relative z-10 size-full object-contain object-center"
+            />
+          </>
         ) : (
           <div
             className={cn(
@@ -122,7 +134,7 @@ export function AnnouncementNewsCard({
           </div>
         )}
         {imageCount > 1 ? (
-          <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-md bg-background/90 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur">
+          <span className="absolute right-1.5 bottom-1.5 z-20 inline-flex items-center gap-1 rounded-md bg-background/90 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur">
             <IconPhoto className="size-3 opacity-80" aria-hidden />
             {imageCount}
           </span>

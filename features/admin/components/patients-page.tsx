@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import {
   Table,
@@ -237,7 +238,11 @@ export async function PatientsPage({ searchParams = {} }: PatientsPageProps) {
                     required
                   />
                   <Input name="phone" placeholder="Phone" />
-                  <Input name="dateOfBirth" type="date" aria-label="Date of birth" />
+                  <DatePicker
+                    name="dateOfBirth"
+                    placeholder="Date of birth"
+                    aria-label="Date of birth"
+                  />
                   <Input name="sex" placeholder="Sex" className="sm:col-span-2" />
                   <Button type="submit" className="sm:col-span-2">
                     Create patient
@@ -389,10 +394,11 @@ export async function PatientsPage({ searchParams = {} }: PatientsPageProps) {
                                 placeholder={CAMPUS_ID_LABEL}
                                 aria-label={CAMPUS_ID_LABEL}
                               />
-                              <Input
+                              <DatePicker
                                 name="dateOfBirth"
-                                type="date"
                                 defaultValue={patient.dateOfBirth ?? ""}
+                                placeholder="Date of birth"
+                                aria-label="Date of birth"
                               />
                               <Input
                                 name="sex"

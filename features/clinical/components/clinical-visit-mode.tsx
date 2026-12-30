@@ -28,6 +28,7 @@ import {
 } from "@/components/reui/stepper"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -517,13 +518,12 @@ export function ClinicalVisitMode({ workspace }: ClinicalVisitModeProps) {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="follow-up-date">Follow-up date (optional)</Label>
-                  <Input
+                  <DatePicker
                     id="follow-up-date"
-                    type="date"
                     value={followUpDate}
-                    onChange={(e) => setFollowUpDate(e.target.value)}
+                    onChange={setFollowUpDate}
                     disabled={readOnly}
-                    className="max-w-xs rounded-none border-neutral-400 font-sans"
+                    className="max-w-xs font-sans"
                   />
                 </div>
                 <div className="space-y-2">

@@ -31,6 +31,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import {
   Popover,
@@ -618,12 +619,11 @@ export function ConsultationFormSheet({
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="followUpDate">Follow-up date</FieldLabel>
-                    <Input
+                    <DatePicker
                       id="followUpDate"
-                      type="date"
                       disabled={form.followUpRequired !== "yes"}
                       value={form.followUpDate}
-                      onChange={(e) => update("followUpDate", e.target.value)}
+                      onChange={(next) => update("followUpDate", next)}
                     />
                   </Field>
                 </div>
@@ -722,11 +722,10 @@ export function ConsultationFormSheet({
             {dentalMode ? null : (
               <Field>
                 <FieldLabel htmlFor="followUpDate">Follow-up date</FieldLabel>
-                <Input
+                <DatePicker
                   id="followUpDate"
-                  type="date"
                   value={form.followUpDate}
-                  onChange={(e) => update("followUpDate", e.target.value)}
+                  onChange={(next) => update("followUpDate", next)}
                 />
               </Field>
             )}

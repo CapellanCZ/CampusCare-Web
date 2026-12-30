@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 import {
   REPORT_PERIOD_LABELS,
   REPORT_PERIOD_PRESETS,
@@ -93,14 +93,14 @@ export function ReportPeriodFilter({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
               From Date
-              <Input
-                type="date"
+              <DatePicker
                 value={filters.dateFrom}
                 disabled={pending}
-                onChange={(event) =>
+                placeholder="Start date"
+                onChange={(next) =>
                   onChange({
                     reportPeriod: "custom",
-                    dateFrom: event.target.value,
+                    dateFrom: next,
                     dateTo: filters.dateTo,
                   })
                 }
@@ -108,15 +108,16 @@ export function ReportPeriodFilter({
             </label>
             <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
               To Date
-              <Input
-                type="date"
+              <DatePicker
                 value={filters.dateTo}
                 disabled={pending}
-                onChange={(event) =>
+                placeholder="End date"
+                align="end"
+                onChange={(next) =>
                   onChange({
                     reportPeriod: "custom",
                     dateFrom: filters.dateFrom,
-                    dateTo: event.target.value,
+                    dateTo: next,
                   })
                 }
               />

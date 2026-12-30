@@ -12,6 +12,6 @@ export async function loadAnnouncementsPageData(
   return getAnnouncementsPageBundle({
     canManage: canMutate(access.designation, "announcements.add"),
     feedPageSize: 6,
-    listPageSize: 6,
+    listPageSize: 5,
   })
 }

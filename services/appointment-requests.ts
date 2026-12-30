@@ -6,6 +6,11 @@ import { getStaffAccess } from "@/lib/auth/access"
 import { CAMPUS_CLINIC_ID } from "@/lib/auth/campus-clinic"
 import { can } from "@/lib/auth/permissions"
 import type { ClinicDesignation } from "@/lib/auth/types"
+import {
+  buildAppointmentSearchOrParts,
+  isAppointmentRequestStatus,
+  normalizeAppointmentStatusFilter,
+} from "@/features/requests/lib/status-filter"
 import { normalizeConsultationReason } from "@/lib/health/consultation-display"
 import {
   consultationServiceLabel,
@@ -93,7 +98,7 @@ function doctorJoin(value: AppointmentRow["doctor"]) {
 }
 
 function isStatus(value: string): value is AppointmentRequestStatus {
-  return (APPOINTMENT_REQUEST_STATUSES as readonly string[]).includes(value)
+  return isAppointmentRequestStatus(value)
 }
 
 function mapError(error: { message: string; code?: string }): never {
@@ -264,9 +269,19 @@ export async function getAppointmentRequests(
   const supabase = await getClient(client)
   const page = Math.max(1, params.page ?? 1)
   const pageSize = Math.min(100, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
-  const status = params.status ?? "all"
+  const status = normalizeAppointmentStatusFilter(params.status)
   const sort = params.sort ?? "priority"
   const queryText = params.query?.trim() ?? ""
+
+  if (status === null) {
+    return {
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+    }
+  }
 
   let request = supabase
     .from("appointments")
@@ -275,7 +290,22 @@ export async function getAppointmentRequests(
   if (status !== "all") {
     request = request.eq("status", status)
   } else if (params.statuses?.length) {
-    request = request.in("status", params.statuses)
+    const validStatuses = params.statuses
+      .map((value) => normalizeAppointmentStatusFilter(value))
+      .filter(
+        (value): value is AppointmentRequestStatus =>
+          value !== null && value !== "all"
+      )
+    if (validStatuses.length === 0) {
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize,
+        totalPages: 1,
+      }
+    }
+    request = request.in("status", validStatuses)
   }
 
   if (queryText) {
@@ -299,17 +329,10 @@ export async function getAppointmentRequests(
       if (patientError) mapError(patientError)
 
       const patientIds = (patientHits ?? []).map((row) => row.id as string)
-      const orParts = [
-        `reason.ilike.${pattern}`,
-        `location.ilike.${pattern}`,
-        `status.ilike.${pattern}`,
-      ]
-      if (/^\d+$/.test(escaped)) {
-        orParts.push(`queue_number.eq.${escaped}`)
-      }
-      if (patientIds.length > 0) {
-        orParts.push(`patient_id.in.(${patientIds.join(",")})`)
-      }
+      const orParts = buildAppointmentSearchOrParts({
+        escapedQuery: escaped,
+        patientIds,
+      })
       request = request.or(orParts.join(","))
     }
   }
@@ -589,10 +612,10 @@ export async function rescheduleAppointmentRequestRecord(
       "A reschedule reason is required."
     )
   }
-  if (!input.preferredDate.trim() || !input.preferredTime.trim()) {
+  if (!input.preferredDate.trim()) {
     throw new AppointmentRequestServiceError(
       "validation",
-      "New date and time are required."
+      "A new date is required."
     )
   }
 
@@ -600,7 +623,7 @@ export async function rescheduleAppointmentRequestRecord(
   const result = await rescheduleAppointmentReservation({
     appointmentId: input.id,
     preferredDate: input.preferredDate,
-    preferredTime: input.preferredTime,
+    preferredTime: input.preferredTime?.trim() || undefined,
     reason,
     staffName: actor.fullName,
   })

@@ -21,7 +21,7 @@ import { ConsultationFormSheet } from "@/components/consultations/consultation-f
 import { ConsultationRecordsPanel } from "@/components/consultations/consultation-records-panel"
 import { PatientVisitDetailDialog } from "@/components/patients/patient-visit-detail-dialog"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
-import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
+import { TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelCell,
   PanelFrame,
@@ -687,21 +687,21 @@ export function ConsultationsPage({
       rows: Consultation[]
       emphasizeDate: boolean
     }> = [
-      {
-        id: "today",
-        title: "Today",
-        description: "Consultations scheduled for today (Manila time)",
-        rows: sortConsultationsForList(today),
-        emphasizeDate: false,
-      },
-      {
-        id: "upcoming",
-        title: "Upcoming",
-        description: "Approved consultations on future dates — not in queue yet",
-        rows: sortConsultationsUpcoming(upcoming),
-        emphasizeDate: true,
-      },
-    ]
+        {
+          id: "today",
+          title: "Today",
+          description: "Consultations scheduled for today (Manila time)",
+          rows: sortConsultationsForList(today),
+          emphasizeDate: false,
+        },
+        {
+          id: "upcoming",
+          title: "Upcoming",
+          description: "Approved consultations on future dates — not in queue yet",
+          rows: sortConsultationsUpcoming(upcoming),
+          emphasizeDate: true,
+        },
+      ]
     if (past.length > 0) {
       sections.push({
         id: "earlier",
@@ -831,260 +831,255 @@ export function ConsultationsPage({
             </PanelCell>
           ) : null}
           <PanelCell>
-        <Card className={cn(panelCardClassName, "gap-0 py-0")}>
-          <CardHeader className="gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
-            <div className="min-w-0">
-              <CardTitle className="text-base">Consultation schedule</CardTitle>
-              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                {list.total} consultation{list.total === 1 ? "" : "s"}
-                {list.totalPages > 1
-                  ? ` · page ${list.page} of ${list.totalPages}`
-                  : ""}
-                {debouncedQuery.trim() ? " matching search" : ""}
-              </p>
-            </div>
-            <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-              <Input
-                className="h-9 w-full sm:w-56 lg:w-64"
-                placeholder={PATIENT_SEARCH_PLACEHOLDER}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label={PATIENT_SEARCH_PLACEHOLDER}
-              />
-              <Select
-                value={statusFilter}
-                items={selectItemsRecord([
-                  { value: "all", label: "All statuses" },
-                  ...CONSULTATION_TAB_STATUSES.map((status) => ({
-                    value: status,
-                    label: consultationStatusLabel(status),
-                  })),
-                ])}
-                onValueChange={(value) => {
-                  setPage(1)
-                  setStatusFilter(
-                    (value as ConsultationStatus | "all") ?? "all"
-                  )
-                }}
-              >
-                <SelectTrigger
-                  className="h-9 w-full shrink-0 sm:w-36"
-                  aria-label="Filter by status"
-                >
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  {CONSULTATION_TAB_STATUSES.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {consultationStatusLabel(status)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {isNurse ? (
-                <Select
-                  value={providerTypeFilter}
-                  items={{
-                    all: "All providers",
-                    physician: "Physician",
-                    dentist: "Dentist",
-                  }}
-                  onValueChange={(value) => {
-                    setPage(1)
-                    setProviderTypeFilter(
-                      (value as "all" | "physician" | "dentist") ?? "all"
-                    )
-                  }}
-                >
-                  <SelectTrigger
-                    className="h-9 w-full shrink-0 sm:w-36"
-                    aria-label="Filter by provider type"
-                  >
-                    <SelectValue placeholder="Provider" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All providers</SelectItem>
-                    <SelectItem value="physician">Physician</SelectItem>
-                    <SelectItem value="dentist">Dentist</SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : null}
-              {!isPhysician && !isNurse && !isDentist ? (
-                <>
+            <Card className={cn(panelCardClassName, "gap-0 py-0")}>
+              <CardHeader className="gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+                <div className="min-w-0">
+                  <CardTitle className="text-base">Consultation schedule</CardTitle>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    {list.total} consultation{list.total === 1 ? "" : "s"}
+                    {list.totalPages > 1
+                      ? ` · page ${list.page} of ${list.totalPages}`
+                      : ""}
+                    {debouncedQuery.trim() ? " matching search" : ""}
+                  </p>
+                </div>
+                <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                  <Input
+                    className="h-9 w-full sm:w-56 lg:w-64"
+                    placeholder={PATIENT_SEARCH_PLACEHOLDER}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    aria-label={PATIENT_SEARCH_PLACEHOLDER}
+                  />
                   <Select
-                    value={providerFilter}
+                    value={statusFilter}
                     items={selectItemsRecord([
-                      { value: "all", label: "All providers" },
-                      ...providers.map((provider) => ({
-                        value: provider,
-                        label: provider,
+                      { value: "all", label: "All statuses" },
+                      ...CONSULTATION_TAB_STATUSES.map((status) => ({
+                        value: status,
+                        label: consultationStatusLabel(status),
                       })),
                     ])}
                     onValueChange={(value) => {
                       setPage(1)
-                      setProviderFilter(value ?? "all")
-                    }}
-                  >
-                    <SelectTrigger
-                      className="h-9 w-full shrink-0 sm:w-40"
-                      aria-label="Filter by provider"
-                    >
-                      <SelectValue placeholder="Provider" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All providers</SelectItem>
-                      {providers.map((provider) => (
-                        <SelectItem key={provider} value={provider}>
-                          {provider}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={stationFilter}
-                    items={selectItemsRecord([
-                      { value: "all", label: "All stations" },
-                      ...stations.map((station) => ({
-                        value: station,
-                        label: station,
-                      })),
-                    ])}
-                    onValueChange={(value) => {
-                      setPage(1)
-                      setStationFilter(value ?? "all")
+                      setStatusFilter(
+                        (value as ConsultationStatus | "all") ?? "all"
+                      )
                     }}
                   >
                     <SelectTrigger
                       className="h-9 w-full shrink-0 sm:w-36"
-                      aria-label="Filter by station"
+                      aria-label="Filter by status"
                     >
-                      <SelectValue placeholder="Station" />
+                      <SelectValue placeholder="Status" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All stations</SelectItem>
-                      {stations.map((station) => (
-                        <SelectItem key={station} value={station}>
-                          {station}
+                      <SelectItem value="all">All statuses</SelectItem>
+                      {CONSULTATION_TAB_STATUSES.map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {consultationStatusLabel(status)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                </>
-              ) : null}
-              <Select
-                value={dateRange}
-                items={CONSULTATION_DATE_RANGE_LABELS}
-                onValueChange={(value) => {
-                  setPage(1)
-                  setDateRange((value as ConsultationDateRange) ?? "all_time")
-                }}
-              >
-                <SelectTrigger
-                  className="h-9 w-full shrink-0 sm:w-36"
-                  aria-label="Filter by date range"
-                >
-                  <SelectValue placeholder="Date range" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(
-                    Object.keys(
-                      CONSULTATION_DATE_RANGE_LABELS
-                    ) as ConsultationDateRange[]
-                  ).map((range) => (
-                    <SelectItem key={range} value={range}>
-                      {CONSULTATION_DATE_RANGE_LABELS[range]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <PageSizeSelect
-                value={pageSize}
-                options={PAGE_SIZE_OPTIONS}
-                disabled={isRefreshing}
-                onChange={(next) => {
-                  setPageSize(next)
-                  setPage(1)
-                }}
-                className="w-full sm:w-[124px]"
-              />
-            </div>
-          </CardHeader>
-          <CardContent className="min-w-0 p-0">
-            {showInitialSkeleton ? (
-              <ConsultationsTableSkeleton />
-            ) : rows.length === 0 ? (
-              <Empty className="border-0 py-12">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <IconStethoscope aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>No consultations found</EmptyTitle>
-                  <EmptyDescription>
-                    Consultations will appear here once approved consultation
-                    requests enter the consultation workflow.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <div
-                className={staleListBusyClassName(isRefreshing)}
-                aria-busy={isRefreshing || undefined}
-              >
-                <div className="divide-y">
-                  {daySections.map((section) => (
-                    <section key={section.id} className="min-w-0">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 px-6 py-4">
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-foreground">
-                            {section.title}
-                          </h3>
-                          <p className="text-xs text-muted-foreground">
-                            {section.description}
-                          </p>
-                        </div>
-                        <Badge variant="secondary" className="tabular-nums">
-                          {section.rows.length}
-                        </Badge>
-                      </div>
-                      {section.rows.length === 0 ? (
-                        <p className="px-6 pb-6 text-sm text-muted-foreground">
-                          No consultations in this group.
-                        </p>
-                      ) : (
-                        <ConsultationRecordsPanel
-                          rows={section.rows}
-                          emphasizeDate={section.emphasizeDate}
-                          isDentist={isDentist}
-                          isClinician={isClinician}
-                          rolePath={rolePath}
-                          access={access}
-                          onView={setViewing}
-                          onComplete={(row) => void completeConsultation(row)}
-                          onEdit={(row) => {
-                            setFormMode("edit")
-                            setEditing(row)
-                            setFormOpen(true)
-                          }}
-                          onDelete={setDeleting}
-                        />
-                      )}
-                    </section>
-                  ))}
+                  {isNurse ? (
+                    <Select
+                      value={providerTypeFilter}
+                      items={{
+                        all: "All providers",
+                        physician: "Physician",
+                        dentist: "Dentist",
+                      }}
+                      onValueChange={(value) => {
+                        setPage(1)
+                        setProviderTypeFilter(
+                          (value as "all" | "physician" | "dentist") ?? "all"
+                        )
+                      }}
+                    >
+                      <SelectTrigger
+                        className="h-9 w-full shrink-0 sm:w-36"
+                        aria-label="Filter by provider type"
+                      >
+                        <SelectValue placeholder="Provider" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All providers</SelectItem>
+                        <SelectItem value="physician">Physician</SelectItem>
+                        <SelectItem value="dentist">Dentist</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  ) : null}
+                  {!isPhysician && !isNurse && !isDentist ? (
+                    <>
+                      <Select
+                        value={providerFilter}
+                        items={selectItemsRecord([
+                          { value: "all", label: "All providers" },
+                          ...providers.map((provider) => ({
+                            value: provider,
+                            label: provider,
+                          })),
+                        ])}
+                        onValueChange={(value) => {
+                          setPage(1)
+                          setProviderFilter(value ?? "all")
+                        }}
+                      >
+                        <SelectTrigger
+                          className="h-9 w-full shrink-0 sm:w-40"
+                          aria-label="Filter by provider"
+                        >
+                          <SelectValue placeholder="Provider" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All providers</SelectItem>
+                          {providers.map((provider) => (
+                            <SelectItem key={provider} value={provider}>
+                              {provider}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Select
+                        value={stationFilter}
+                        items={selectItemsRecord([
+                          { value: "all", label: "All stations" },
+                          ...stations.map((station) => ({
+                            value: station,
+                            label: station,
+                          })),
+                        ])}
+                        onValueChange={(value) => {
+                          setPage(1)
+                          setStationFilter(value ?? "all")
+                        }}
+                      >
+                        <SelectTrigger
+                          className="h-9 w-full shrink-0 sm:w-36"
+                          aria-label="Filter by station"
+                        >
+                          <SelectValue placeholder="Station" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All stations</SelectItem>
+                          {stations.map((station) => (
+                            <SelectItem key={station} value={station}>
+                              {station}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </>
+                  ) : null}
+                  <Select
+                    value={dateRange}
+                    items={CONSULTATION_DATE_RANGE_LABELS}
+                    onValueChange={(value) => {
+                      setPage(1)
+                      setDateRange((value as ConsultationDateRange) ?? "all_time")
+                    }}
+                  >
+                    <SelectTrigger
+                      className="h-9 w-full shrink-0 sm:w-36"
+                      aria-label="Filter by date range"
+                    >
+                      <SelectValue placeholder="Date range" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(
+                        Object.keys(
+                          CONSULTATION_DATE_RANGE_LABELS
+                        ) as ConsultationDateRange[]
+                      ).map((range) => (
+                        <SelectItem key={range} value={range}>
+                          {CONSULTATION_DATE_RANGE_LABELS[range]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <TablePagination
-                  page={list.page}
-                  totalPages={list.totalPages}
-                  totalItems={list.total}
-                  pageSize={pageSize}
-                  itemLabel="consultation"
-                  loading={isRefreshing}
-                  onPageChange={setPage}
-                />
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              </CardHeader>
+              <CardContent className="min-w-0 p-0">
+                {showInitialSkeleton ? (
+                  <ConsultationsTableSkeleton />
+                ) : rows.length === 0 ? (
+                  <Empty className="border-0 py-12">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <IconStethoscope aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>No consultations found</EmptyTitle>
+                      <EmptyDescription>
+                        Consultations will appear here once approved consultation
+                        requests enter the consultation workflow.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <div
+                    className={staleListBusyClassName(isRefreshing)}
+                    aria-busy={isRefreshing || undefined}
+                  >
+                    <div className="divide-y">
+                      {daySections.map((section) => (
+                        <section key={section.id} className="min-w-0">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2 px-6 py-4">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-semibold text-foreground">
+                                {section.title}
+                              </h3>
+                              <p className="text-xs text-muted-foreground">
+                                {section.description}
+                              </p>
+                            </div>
+                            <Badge variant="secondary" className="tabular-nums">
+                              {section.rows.length}
+                            </Badge>
+                          </div>
+                          {section.rows.length === 0 ? (
+                            <p className="px-6 pb-6 text-sm text-muted-foreground">
+                              No consultations in this group.
+                            </p>
+                          ) : (
+                            <ConsultationRecordsPanel
+                              rows={section.rows}
+                              emphasizeDate={section.emphasizeDate}
+                              isDentist={isDentist}
+                              isClinician={isClinician}
+                              rolePath={rolePath}
+                              access={access}
+                              onView={setViewing}
+                              onComplete={(row) => void completeConsultation(row)}
+                              onEdit={(row) => {
+                                setFormMode("edit")
+                                setEditing(row)
+                                setFormOpen(true)
+                              }}
+                              onDelete={setDeleting}
+                            />
+                          )}
+                        </section>
+                      ))}
+                    </div>
+                    <TablePagination
+                      page={list.page}
+                      totalPages={list.totalPages}
+                      totalItems={list.total}
+                      pageSize={pageSize}
+                      pageSizeOptions={PAGE_SIZE_OPTIONS}
+                      itemLabel="consultation"
+                      loading={isRefreshing}
+                      onPageChange={setPage}
+                      onPageSizeChange={(next) => {
+                        setPageSize(next)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </PanelCell>
         </PanelGrid>
       </PanelFrame>
@@ -1109,8 +1104,8 @@ export function ConsultationsPage({
             const exists = prev.items.some((item) => item.id === consultation.id)
             const items = exists
               ? prev.items.map((item) =>
-                  item.id === consultation.id ? consultation : item
-                )
+                item.id === consultation.id ? consultation : item
+              )
               : [consultation, ...prev.items].slice(0, prev.pageSize)
             const next: ConsultationListResult = {
               ...prev,

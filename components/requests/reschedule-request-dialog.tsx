@@ -15,7 +15,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import {
+  isPastClinicSlot,
+  ScheduleDateTimePicker,
+} from "@/components/ui/schedule-datetime-picker"
 import { Textarea } from "@/components/ui/textarea"
 import { rescheduleConsultationRequestAction } from "@/features/requests/actions"
 import {
@@ -24,13 +27,6 @@ import {
 import { displayConsultationLabel } from "@/lib/health/consultation-display"
 import { consultationProviderLabel } from "@/lib/health/consultation-workflow"
 import type { AppointmentRequest } from "@/types/appointmentRequest"
-import { cn } from "@/lib/utils"
-
-const slotInputClassName = cn(
-  "h-10 rounded-xl border-input bg-input/30 shadow-none",
-  "[&::-webkit-calendar-picker-indicator]:opacity-60",
-  "[&::-webkit-calendar-picker-indicator]:hover:opacity-100"
-)
 
 export function RescheduleRequestDialog({
   open,
@@ -59,7 +55,9 @@ export function RescheduleRequestDialog({
     setRescheduleReason("")
     setBaseline({ date: nextDate, time: nextTime })
     setPending(false)
-  }, [open, request])
+    // Only reset when opening or switching to a different request ID.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- avoid wiping user edits when detail refresh resolves
+  }, [open, request?.id])
 
   if (!request) return null
 
@@ -71,22 +69,29 @@ export function RescheduleRequestDialog({
     request.service,
     request.reason
   )
+  const preferredDate = rescheduleDate.trim()
   const preferredTime = rescheduleTime.trim().slice(0, 5)
+  const effectiveTime = preferredTime || baseline.time
+  const hasValidTime = !preferredTime || /^\d{2}:\d{2}$/.test(preferredTime)
+  const isPastSlot = Boolean(
+    preferredDate && isPastClinicSlot(preferredDate, effectiveTime)
+  )
   const slotChanged =
-    rescheduleDate.trim() !== baseline.date ||
-    preferredTime !== baseline.time
+    preferredDate !== baseline.date ||
+    (Boolean(preferredTime) && preferredTime !== baseline.time)
   const hasReason = Boolean(rescheduleReason.trim())
   const canSave =
     slotChanged &&
     hasReason &&
-    Boolean(rescheduleDate.trim()) &&
-    /^\d{2}:\d{2}$/.test(preferredTime)
+    Boolean(preferredDate) &&
+    hasValidTime &&
+    !isPastSlot
 
   function handleSave() {
     const trimmed = rescheduleReason.trim()
-    const preferredDate = rescheduleDate.trim()
-    // HTML time inputs may include seconds; API expects Manila HH:mm.
-    const preferredTime = rescheduleTime.trim().slice(0, 5)
+    const nextDate = rescheduleDate.trim()
+    // HTML time inputs may include seconds; API expects Manila HH:mm when provided.
+    const nextTime = rescheduleTime.trim().slice(0, 5)
     if (!trimmed) {
       appToast.error({
         title: "Reschedule reason required",
@@ -94,10 +99,24 @@ export function RescheduleRequestDialog({
       })
       return
     }
-    if (!preferredDate || !/^\d{2}:\d{2}$/.test(preferredTime)) {
+    if (!nextDate) {
       appToast.error({
-        title: "Date and time required",
-        description: "New date and time are required.",
+        title: "Date required",
+        description: "A new date is required.",
+      })
+      return
+    }
+    if (nextTime && !/^\d{2}:\d{2}$/.test(nextTime)) {
+      appToast.error({
+        title: "Invalid time",
+        description: "Enter a valid time or leave it unchanged.",
+      })
+      return
+    }
+    if (isPastClinicSlot(nextDate, nextTime || baseline.time)) {
+      appToast.error({
+        title: "Past date or time",
+        description: "Please choose a current or upcoming date and time.",
       })
       return
     }
@@ -111,8 +130,8 @@ export function RescheduleRequestDialog({
       onConfirm: async () => {
         const result = await rescheduleConsultationRequestAction({
           id: request!.id,
-          preferredDate,
-          preferredTime,
+          preferredDate: nextDate,
+          preferredTime: nextTime || baseline.time || undefined,
           reason: trimmed,
         })
         if (!result.ok) {
@@ -160,30 +179,28 @@ export function RescheduleRequestDialog({
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
-            <Field className="gap-2">
-              <FieldLabel htmlFor="reschedule-date">New date</FieldLabel>
-              <Input
-                id="reschedule-date"
-                type="date"
-                value={rescheduleDate}
-                onChange={(event) => setRescheduleDate(event.target.value)}
-                disabled={pending}
-                className={slotInputClassName}
-              />
-            </Field>
-            <Field className="gap-2">
-              <FieldLabel htmlFor="reschedule-time">New time</FieldLabel>
-              <Input
-                id="reschedule-time"
-                type="time"
-                value={rescheduleTime}
-                onChange={(event) => setRescheduleTime(event.target.value)}
-                disabled={pending}
-                className={slotInputClassName}
-              />
-            </Field>
-          </div>
+          <Field className="gap-2">
+            <FieldLabel htmlFor="reschedule-schedule">
+              New schedule{" "}
+              <span className="font-normal text-muted-foreground">
+                (time optional)
+              </span>
+            </FieldLabel>
+            <ScheduleDateTimePicker
+              id="reschedule-schedule"
+              date={rescheduleDate}
+              time={rescheduleTime}
+              onChange={({ date: nextDate, time: nextTime }) => {
+                setRescheduleDate(nextDate)
+                setRescheduleTime(nextTime)
+              }}
+              confirmLabel="Reschedule"
+              placeholder="Schedule"
+              timeOptional
+              disablePast
+              disabled={pending}
+            />
+          </Field>
 
           <Field className="gap-2">
             <FieldLabel htmlFor="reschedule-reason">
@@ -217,7 +234,7 @@ export function RescheduleRequestDialog({
             disabled={pending || !canSave}
             onClick={handleSave}
           >
-            {pending ? "Saving…" : "Save reschedule"}
+            {pending ? "Saving…" : "Reschedule"}
           </Button>
         </DialogFooter>
       </DialogContent>

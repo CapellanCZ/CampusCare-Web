@@ -18,7 +18,7 @@ import { DeclineRequestDialog } from "@/components/requests/decline-request-dial
 import { RescheduleRequestDialog } from "@/components/requests/reschedule-request-dialog"
 import { ViewRequestDialog } from "@/components/requests/view-request-dialog"
 import { StudentIdSearchInput } from "@/components/shared/student-id-search-input"
-import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
+import { TablePagination } from "@/components/shared/table-pagination"
 import { DemoPageHeader } from "@/components/demo/demo-page"
 import {
   RequestStatsStrip,
@@ -172,6 +172,7 @@ function matchesRequestSearch(request: AppointmentRequest, query: string) {
     request.reason,
     request.doctorName,
     request.status,
+    consultationRequestStatusLabel(request.status),
     request.queueNumber != null ? String(request.queueNumber) : null,
   ]
     .filter(Boolean)
@@ -232,8 +233,17 @@ export function RequestsPage({
   const skipNextFetch = useRef(true)
   const hydratedRef = useRef(false)
   const detailRequestId = useRef<string | null>(null)
+  const listRequestSeqRef = useRef(0)
+  const isDefaultScopeRef = useRef(true)
   const recentApprovedRef = useRef(recentApproved)
   recentApprovedRef.current = recentApproved
+
+  isDefaultScopeRef.current =
+    !debouncedQuery.trim() &&
+    page === 1 &&
+    pageSize === DEFAULT_PAGE_SIZE &&
+    status === "all" &&
+    sort === "priority"
 
   const canApprove = can(access.designation, "requests.approve")
   const canDecline = can(access.designation, "requests.decline")
@@ -256,12 +266,17 @@ export function RequestsPage({
   )
 
   const applyBundle = useCallback(
-    (bundle: {
-      list: AppointmentRequestListResult
-      stats: AppointmentRequestStats
-      recentApproved?: AppointmentRequest[]
-    }) => {
-      setList(bundle.list)
+    (
+      bundle: {
+        list: AppointmentRequestListResult
+        stats: AppointmentRequestStats
+        recentApproved?: AppointmentRequest[]
+      },
+      options?: { onlyListIfDefaultScope?: boolean }
+    ) => {
+      if (!options?.onlyListIfDefaultScope || isDefaultScopeRef.current) {
+        setList(bundle.list)
+      }
       setStats(bundle.stats)
       if (bundle.recentApproved) {
         const nextRecent = sortRecentlyApproved(bundle.recentApproved).slice(
@@ -326,13 +341,15 @@ export function RequestsPage({
         nextStatus === "all" &&
         nextSort === "priority"
 
-      if (showSkeleton) setLoading(true)
+      const seq = ++listRequestSeqRef.current
+      if (showSkeleton || !includeStats) setLoading(true)
       try {
         // Default page 1 inbox: one cached bundle (page 1 list + stats + recently approved).
         if (isDefaultPage && includeStats) {
           const bundle = await loadRequestsBundle(access.designation, {
             force: true,
           })
+          if (seq !== listRequestSeqRef.current) return
           applyBundle(bundle)
           return
         }
@@ -354,6 +371,7 @@ export function RequestsPage({
 
         if (!includeStats) {
           const listResult = await listPromise
+          if (seq !== listRequestSeqRef.current) return
           if (!listResult.ok) {
             requestToasts.failed(listResult.error)
             return
@@ -367,6 +385,7 @@ export function RequestsPage({
           fetchConsultationRequestStatsAction(),
           fetchRecentlyApprovedRequestsAction(RECENTLY_APPROVED_LIMIT),
         ])
+        if (seq !== listRequestSeqRef.current) return
         if (!listResult.ok) {
           requestToasts.failed(listResult.error)
           return
@@ -377,9 +396,9 @@ export function RequestsPage({
         }
         const nextRecent = recentResult.ok
           ? sortRecentlyApproved(recentResult.data).slice(
-              0,
-              RECENTLY_APPROVED_LIMIT
-            )
+            0,
+            RECENTLY_APPROVED_LIMIT
+          )
           : recentApprovedRef.current
         if (recentResult.ok) setRecentApproved(nextRecent)
         setList(listResult.data)
@@ -388,12 +407,15 @@ export function RequestsPage({
           persistLocal(listResult.data, statsResult.data, nextRecent)
         }
       } catch {
+        if (seq !== listRequestSeqRef.current) return
         requestToasts.failed(
           "Unable to reach the database. Check your connection and try again."
         )
       } finally {
-        setLoading(false)
-        setRecentLoading(false)
+        if (seq === listRequestSeqRef.current) {
+          setLoading(false)
+          setRecentLoading(false)
+        }
       }
     },
     [
@@ -438,12 +460,14 @@ export function RequestsPage({
       force: Boolean(hit),
     })
       .then((bundle) => {
-        applyBundle(bundle)
+        applyBundle(bundle, { onlyListIfDefaultScope: true })
         setLoading(false)
       })
       .catch(() => {
         setLoading(false)
-        if (!hit) void reconcileFromServer({ showSkeleton: true })
+        if (!hit && isDefaultScopeRef.current) {
+          void reconcileFromServer({ showSkeleton: true })
+        }
       })
     // Mount hydrate only — do not re-run when reconcile identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount hydrate only
@@ -540,14 +564,23 @@ export function RequestsPage({
       existing && existing.status !== request.status
         ? shiftRequestStats(stats, existing.status, request.status)
         : stats
-    // Nurse triage list never keeps confirmed rows (they live in Recently approved).
-    const keepInQueue = !(isNurse && request.status === "confirmed")
+    // Respect active status filter + search (and nurse triage excludes confirmed).
+    const matchesStatusFilter =
+      status === "all"
+        ? !(isNurse && request.status === "confirmed")
+        : request.status === status
+    const keepInQueue =
+      matchesStatusFilter && matchesRequestSearch(request, debouncedQuery)
     const without = list.items.filter((item) => item.id !== request.id)
     const nextItems = keepInQueue ? [request, ...without] : without
+    const totalDelta =
+      existing && !keepInQueue ? -1 : !existing && keepInQueue ? 1 : 0
+    const nextTotal = Math.max(0, list.total + totalDelta)
     const nextList = {
       ...list,
       items: nextItems,
-      total: Math.max(0, list.total + (keepInQueue ? 0 : -1)),
+      total: nextTotal,
+      totalPages: Math.max(1, Math.ceil(nextTotal / pageSize)),
     }
     const withoutRecent = recentApprovedRef.current.filter(
       (item) => item.id !== request.id
@@ -555,14 +588,21 @@ export function RequestsPage({
     const nextRecent =
       request.status === "confirmed"
         ? sortRecentlyApproved([request, ...withoutRecent]).slice(
-            0,
-            RECENTLY_APPROVED_LIMIT
-          )
+          0,
+          RECENTLY_APPROVED_LIMIT
+        )
         : withoutRecent
     setList(nextList)
     setStats(nextStats)
     setRecentApproved(nextRecent)
-    persistLocal(nextList, nextStats, nextRecent)
+    if (isDefaultScopeRef.current) {
+      persistLocal(nextList, nextStats, nextRecent)
+    } else {
+      const cachedBundle = getCachedRequests(access.designation)
+      if (cachedBundle) {
+        persistLocal(cachedBundle.list, nextStats, nextRecent)
+      }
+    }
     scheduleRefresh()
   }
 
@@ -680,16 +720,6 @@ export function RequestsPage({
                             ))}
                           </SelectContent>
                         </Select>
-                        <PageSizeSelect
-                          value={pageSize}
-                          options={PAGE_SIZE_OPTIONS}
-                          disabled={loading}
-                          onChange={(next) => {
-                            setPageSize(next)
-                            setPage(1)
-                          }}
-                          className="w-full sm:w-[124px]"
-                        />
                       </div>
                     ) : null}
                   </CardHeader>
@@ -747,9 +777,14 @@ export function RequestsPage({
                           totalPages={totalPages}
                           totalItems={totalCount}
                           pageSize={pageSize}
+                          pageSizeOptions={PAGE_SIZE_OPTIONS}
                           itemLabel="request"
                           loading={loading}
                           onPageChange={setPage}
+                          onPageSizeChange={(next) => {
+                            setPageSize(next)
+                            setPage(1)
+                          }}
                         />
                       </>
                     )}

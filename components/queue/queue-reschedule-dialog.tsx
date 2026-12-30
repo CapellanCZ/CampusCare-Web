@@ -14,18 +14,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import {
+  isPastClinicSlot,
+  ScheduleDateTimePicker,
+} from "@/components/ui/schedule-datetime-picker"
 import { Textarea } from "@/components/ui/textarea"
 import { ticketLabel } from "@/lib/health/mappers"
 import { actionRescheduleQueueAppointment } from "@/lib/health/queue-server-actions"
 import type { QueueTicketRow } from "@/lib/health/types"
-import { cn } from "@/lib/utils"
-
-const slotInputClassName = cn(
-  "h-10 rounded-xl border-input bg-input/30 shadow-none",
-  "[&::-webkit-calendar-picker-indicator]:opacity-60",
-  "[&::-webkit-calendar-picker-indicator]:hover:opacity-100"
-)
 
 export function QueueRescheduleDialog({
   ticket,
@@ -53,7 +49,8 @@ export function QueueRescheduleDialog({
   if (!ticket) return null
 
   const ticketNo = ticketLabel(ticket.queueNumber, ticket.ticketCode)
-  const canSave = Boolean(date && time && reason.trim())
+  const isPastSlot = Boolean(date && isPastClinicSlot(date, time))
+  const canSave = Boolean(date && time && reason.trim() && !isPastSlot)
 
   function handleSave() {
     if (!ticket?.appointmentId) {
@@ -67,6 +64,13 @@ export function QueueRescheduleDialog({
       appToast.error({
         title: "Missing details",
         description: "Date, time, and reason are required.",
+      })
+      return
+    }
+    if (isPastClinicSlot(date, time)) {
+      appToast.error({
+        title: "Past date or time",
+        description: "Please choose a current or upcoming date and time.",
       })
       return
     }
@@ -111,32 +115,24 @@ export function QueueRescheduleDialog({
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor="queue-reschedule-date">Date</FieldLabel>
-              <Input
-                id="queue-reschedule-date"
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                disabled={pending}
-                required
-                className={slotInputClassName}
-              />
-            </Field>
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor="queue-reschedule-time">Time</FieldLabel>
-              <Input
-                id="queue-reschedule-time"
-                type="time"
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-                disabled={pending}
-                required
-                className={slotInputClassName}
-              />
-            </Field>
-          </div>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="queue-reschedule-schedule">
+              New schedule
+            </FieldLabel>
+            <ScheduleDateTimePicker
+              id="queue-reschedule-schedule"
+              date={date}
+              time={time}
+              onChange={({ date: nextDate, time: nextTime }) => {
+                setDate(nextDate)
+                setTime(nextTime)
+              }}
+              confirmLabel="Reschedule"
+              placeholder="Schedule"
+              disablePast
+              disabled={pending}
+            />
+          </Field>
 
           <Field className="gap-1.5">
             <FieldLabel htmlFor="queue-reschedule-reason">Reason</FieldLabel>

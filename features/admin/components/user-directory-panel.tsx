@@ -54,7 +54,7 @@ import {
   AlertTitle,
 } from "@/components/reui/alert"
 import { StatCard } from "@/components/shared/stat-card"
-import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
+import { TablePagination } from "@/components/shared/table-pagination"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
@@ -638,17 +638,7 @@ export function UserDirectoryPanel({
           <CardTitle className="text-base">
             {config.directoryTitle}
           </CardTitle>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <PageSizeSelect
-              value={pageSize}
-              options={PAGE_SIZE_OPTIONS}
-              disabled={pageLoading}
-              onChange={(next) => {
-                setPageSize(next)
-                setPage(1)
-              }}
-              className="w-full sm:w-[124px]"
-            />
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <div className="relative w-full sm:w-72">
               <IconSearch
                 className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -990,33 +980,33 @@ export function UserDirectoryPanel({
                             </DropdownMenuItem>
                             {config.allowRoleChange
                               ? config.roles
-                                  .filter((nextRole) => nextRole !== user.role)
-                                  .map((nextRole) => (
-                                    <DropdownMenuItem
-                                      key={nextRole}
-                                      disabled={busy}
-                                      onClick={() =>
-                                        runUserAction(
-                                          user.id,
-                                          (current) =>
-                                            current.map((row) =>
-                                              row.id === user.id
-                                                ? { ...row, role: nextRole }
-                                                : row
-                                            ),
-                                          () =>
-                                            updateStaffUserRole({
-                                              userId: user.id,
-                                              role: nextRole,
-                                              allowedRoles: [...config.roles],
-                                            })
-                                        )
-                                      }
-                                    >
-                                      <IconUser aria-hidden="true" />
-                                      Make {roleLabel(nextRole)}
-                                    </DropdownMenuItem>
-                                  ))
+                                .filter((nextRole) => nextRole !== user.role)
+                                .map((nextRole) => (
+                                  <DropdownMenuItem
+                                    key={nextRole}
+                                    disabled={busy}
+                                    onClick={() =>
+                                      runUserAction(
+                                        user.id,
+                                        (current) =>
+                                          current.map((row) =>
+                                            row.id === user.id
+                                              ? { ...row, role: nextRole }
+                                              : row
+                                          ),
+                                        () =>
+                                          updateStaffUserRole({
+                                            userId: user.id,
+                                            role: nextRole,
+                                            allowedRoles: [...config.roles],
+                                          })
+                                      )
+                                    }
+                                  >
+                                    <IconUser aria-hidden="true" />
+                                    Make {roleLabel(nextRole)}
+                                  </DropdownMenuItem>
+                                ))
                               : null}
                           </DropdownMenuGroup>
                           <DropdownMenuSeparator />
@@ -1059,9 +1049,14 @@ export function UserDirectoryPanel({
             totalPages={totalPages}
             totalItems={total}
             pageSize={pageSize}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
             itemLabel="account"
             loading={pageLoading}
             onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next)
+              setPage(1)
+            }}
           />
         </CardContent>
       </Card>
@@ -1088,9 +1083,9 @@ export function UserDirectoryPanel({
             current.map((row) =>
               row.id === updated.id
                 ? {
-                    ...row,
-                    ...updated,
-                  }
+                  ...row,
+                  ...updated,
+                }
                 : row
             )
           )

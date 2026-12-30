@@ -32,7 +32,7 @@ import {
 } from "@/lib/clinical/record-scope"
 import { PATIENT_SEARCH_PLACEHOLDER } from "@/lib/students/patient-search-copy"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
-import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
+import { TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelCell,
   PanelFrame,
@@ -138,11 +138,11 @@ const PATIENT_TYPE_FILTER_OPTIONS: {
   value: PatientRecordTypeFilter
   label: string
 }[] = [
-  { value: "all", label: "All types" },
-  { value: "student", label: "Student" },
-  { value: "faculty", label: "Faculty" },
-  { value: "employee", label: "Employee" },
-]
+    { value: "all", label: "All types" },
+    { value: "student", label: "Student" },
+    { value: "faculty", label: "Faculty" },
+    { value: "employee", label: "Employee" },
+  ]
 
 const PATIENT_STATS_BASELINE_KEY = "campuscare:patient-stats-baseline"
 
@@ -572,9 +572,9 @@ export function PatientsPage({
           ...prev,
           items: prev.items.map((item) =>
             item.id === result.data.id ||
-            item.id === patient.id ||
-            (result.data.studentId != null &&
-              item.studentId === result.data.studentId)
+              item.id === patient.id ||
+              (result.data.studentId != null &&
+                item.studentId === result.data.studentId)
               ? result.data
               : item
           ),
@@ -764,8 +764,8 @@ export function PatientsPage({
         title="Patient Records"
         description={
           access.designation === "nurse" ||
-          access.designation === "physician" ||
-          access.designation === "dentist"
+            access.designation === "physician" ||
+            access.designation === "dentist"
             ? "Search, import, and open patient files for clinic care."
             : "Import a roster into Patient Records, then search and manage patient files here."
         }
@@ -786,388 +786,383 @@ export function PatientsPage({
             </PanelCell>
           ) : null}
           <PanelCell>
-        <Card className={cn(panelCardClassName, "gap-0 py-0")}>
-        <CardHeader className="gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
-          <div className="min-w-0">
-            <CardTitle className="text-base">Patient directory</CardTitle>
-            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-              {list.total} patient{list.total === 1 ? "" : "s"}
-              {patientTypeFilter !== "all"
-                ? ` · ${patientTypeLabel(patientTypeFilter)}s`
-                : ""}
-              {debouncedQuery.trim() ? " matching search" : ""}
-            </p>
-          </div>
-          <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            {can(access.designation, "patients.search") ? (
-              <div className="relative w-full sm:w-56 lg:w-64">
-                <IconSearch
-                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  className="h-9 pl-8"
-                  placeholder={PATIENT_SEARCH_PLACEHOLDER}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  aria-label={PATIENT_SEARCH_PLACEHOLDER}
-                />
-              </div>
-            ) : null}
-            <Select
-              value={patientTypeFilter}
-              items={selectItemsRecord(PATIENT_TYPE_FILTER_OPTIONS)}
-              onValueChange={(value) => {
-                setPatientTypeFilter(value as PatientRecordTypeFilter)
-                setPage(1)
-              }}
-            >
-              <SelectTrigger
-                className="h-9 w-full shrink-0 sm:w-36"
-                aria-label="Patient type"
-              >
-                <SelectValue placeholder="Patient type" />
-              </SelectTrigger>
-              <SelectContent>
-                {PATIENT_TYPE_FILTER_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <PageSizeSelect
-              value={pageSize}
-              options={PAGE_SIZE_OPTIONS}
-              disabled={isRefreshing}
-              onChange={(next) => {
-                setPageSize(next)
-                setPage(1)
-              }}
-              className="w-full sm:w-[124px]"
-            />
-            {can(access.designation, "patients.table") ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <PatientImportSheet toolbar onImported={refreshAfterImport} />
-                {can(access.designation, "patients.edit_information") ? (
-                  <SyncPatientAccountsButton
-                    toolbar
-                    onSynced={refreshAfterImport}
-                  />
-                ) : null}
-                <PatientExportButton
-                  toolbar
-                  query={debouncedQuery}
-                  patientType={patientTypeFilter}
-                />
-              </div>
-            ) : null}
-          </div>
-        </CardHeader>
-        {selectedIds.size > 0 ? (
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5 sm:px-5"
-            role="status"
-          >
-            <p className="text-sm">
-              <span className="font-medium tabular-nums">
-                {selectedIds.size}
-              </span>{" "}
-              {selectionScope === "all"
-                ? "matching patients selected"
-                : selectionScope === "page"
-                  ? "on this page selected"
-                  : "selected"}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {canArchive ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={archivePending || selectingAll}
-                  onClick={requestArchiveSelected}
-                >
-                  Archive
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={archivePending || selectingAll}
-                onClick={clearSelection}
-              >
-                Clear
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        <PatientSelectAllBanner
-          pageCount={visibleIds.length}
-          totalMatching={list.total}
-          scope={selectionScope}
-          selectingAll={selectingAll}
-          onSelectAllMatching={() => {
-            void selectAllMatching()
-          }}
-          onClear={clearSelection}
-        />
-
-        <CardContent className="min-w-0 p-0">
-          {showInitialSkeleton ? (
-            <PatientsTableSkeleton />
-          ) : rows.length === 0 ? (
-            <Empty className="border-0 py-14">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IconUsers aria-hidden />
-                </EmptyMedia>
-                <EmptyTitle>No patients found</EmptyTitle>
-                <EmptyDescription className="max-w-sm">
-                  {emptyMessage}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div
-              className={cn(
-                "min-w-0 overflow-x-auto",
-                staleListBusyClassName(isRefreshing)
-              )}
-              aria-busy={isRefreshing || undefined}
-            >
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b hover:bg-transparent">
-                  <TableHead className="h-10 w-12 px-3 sm:px-4">
-                    <PatientSelectScopeControl
-                      pageCount={visibleIds.length}
-                      totalMatching={list.total}
-                      scope={selectionScope}
-                      allPageSelected={allVisibleSelected}
-                      somePageSelected={someVisibleSelected}
-                      selectingAll={selectingAll}
-                      disabled={archivePending}
-                      onSelectPage={selectCurrentPage}
-                      onSelectAllMatching={() => {
-                        void selectAllMatching()
-                      }}
-                      onClear={clearSelection}
-                    />
-                  </TableHead>
-                  <TableHead className="h-10 px-3 sm:px-4">
-                    <DirectoryColumnHeader
-                      title="Patient"
-                      sortDirection={sortDirectionFor("patient")}
-                      onSortAsc={() => setColumnSort("patient", "asc")}
-                      onSortDesc={() => setColumnSort("patient", "desc")}
-                      onClearSort={() => setColumnSort("patient", "asc")}
-                    />
-                  </TableHead>
-                  <TableHead className="hidden h-10 px-3 sm:px-4 md:table-cell">
-                    <DirectoryColumnHeader
-                      title="Program"
-                      sortDirection={sortDirectionFor("program")}
-                      onSortAsc={() => setColumnSort("program", "asc")}
-                      onSortDesc={() => setColumnSort("program", "desc")}
-                      onClearSort={() => setColumnSort("patient", "asc")}
-                    />
-                  </TableHead>
-                  <TableHead className="hidden h-10 px-3 sm:px-4 lg:table-cell">
-                    <DirectoryColumnLabel title="Allergies / flags" />
-                  </TableHead>
-                  <TableHead className="hidden h-10 px-3 sm:px-4 sm:table-cell">
-                    <DirectoryColumnHeader
-                      title="Last edited"
-                      sortDirection={sortDirectionFor("lastVisit")}
-                      onSortAsc={() => setColumnSort("lastVisit", "asc")}
-                      onSortDesc={() => setColumnSort("lastVisit", "desc")}
-                      onClearSort={() => setColumnSort("patient", "asc")}
-                    />
-                  </TableHead>
-                  <TableHead className="h-10 px-3 text-right sm:px-4">
-                    <DirectoryColumnLabel
-                      title="Actions"
-                      className="justify-end"
-                    />
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => {
-                    const selected = selectedIds.has(row.id)
-                    const allergyLabel =
-                      row.allergies?.trim() ||
-                      (row.medicalHistory?.allergy ? "Allergy noted" : null)
-                    const programLabel = patientTypeIsStudent(row.patientType)
-                      ? row.course?.trim() || null
-                      : null
-                    const campusId = patientCampusId(row)
-                    return (
-                    <TableRow
-                      key={row.id}
-                      data-state={selected ? "selected" : undefined}
-                      className="hover:bg-muted/30"
+            <Card className={cn(panelCardClassName, "gap-0 py-0")}>
+              <CardHeader className="gap-3 border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+                <div className="min-w-0">
+                  <CardTitle className="text-base">Patient directory</CardTitle>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    {list.total} patient{list.total === 1 ? "" : "s"}
+                    {patientTypeFilter !== "all"
+                      ? ` · ${patientTypeLabel(patientTypeFilter)}s`
+                      : ""}
+                    {debouncedQuery.trim() ? " matching search" : ""}
+                  </p>
+                </div>
+                <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                  {can(access.designation, "patients.search") ? (
+                    <div className="relative w-full sm:w-56 lg:w-64">
+                      <IconSearch
+                        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        className="h-9 pl-8"
+                        placeholder={PATIENT_SEARCH_PLACEHOLDER}
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        aria-label={PATIENT_SEARCH_PLACEHOLDER}
+                      />
+                    </div>
+                  ) : null}
+                  <Select
+                    value={patientTypeFilter}
+                    items={selectItemsRecord(PATIENT_TYPE_FILTER_OPTIONS)}
+                    onValueChange={(value) => {
+                      setPatientTypeFilter(value as PatientRecordTypeFilter)
+                      setPage(1)
+                    }}
+                  >
+                    <SelectTrigger
+                      className="h-9 w-full shrink-0 sm:w-36"
+                      aria-label="Patient type"
                     >
-                      <TableCell className="px-3 py-2.5 sm:px-4">
-                        <Checkbox
-                          checked={selected}
-                          onCheckedChange={(value) =>
-                            toggleRow(row.id, !!value)
-                          }
-                          aria-label={`Select ${patientFullName(row)}`}
+                      <SelectValue placeholder="Patient type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PATIENT_TYPE_FILTER_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {can(access.designation, "patients.table") ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PatientImportSheet toolbar onImported={refreshAfterImport} />
+                      {can(access.designation, "patients.edit_information") ? (
+                        <SyncPatientAccountsButton
+                          toolbar
+                          onSynced={refreshAfterImport}
                         />
-                      </TableCell>
-                      <TableCell className="max-w-[22rem] px-3 py-2.5 sm:px-4">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className="truncate text-sm font-medium text-foreground">
-                            {patientFullName(row)}
-                          </p>
-                          <Badge
-                            variant="secondary"
-                            className="h-5 shrink-0 px-1.5 text-[11px] font-normal text-muted-foreground"
-                          >
-                            {patientTypeLabel(row.patientType)}
-                          </Badge>
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
-                          {CAMPUS_ID_LABEL}{" "}
-                          <span className="text-foreground/70">
-                            {campusId ?? "—"}
-                          </span>
-                          {patientTypeIsStudent(row.patientType) &&
-                          row.yearLevel ? (
-                            <span className="text-muted-foreground/80">
-                              {" "}
-                              · {row.yearLevel}
-                            </span>
-                          ) : null}
-                        </p>
-                      </TableCell>
-                      <TableCell className="hidden px-3 py-2.5 text-sm tabular-nums sm:px-4 md:table-cell">
-                        {programLabel ? (
-                          <span className="text-foreground">{programLabel}</span>
-                        ) : (
-                          <span className="text-muted-foreground/60">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden max-w-[14rem] px-3 py-2.5 sm:px-4 lg:table-cell">
-                        {allergyLabel ? (
-                          <span className="inline-flex max-w-full items-start gap-1.5 text-sm text-warning">
-                            <IconAlertTriangle
-                              className="mt-0.5 size-3.5 shrink-0"
-                              stroke={1.75}
-                              aria-hidden
+                      ) : null}
+                      <PatientExportButton
+                        toolbar
+                        query={debouncedQuery}
+                        patientType={patientTypeFilter}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </CardHeader>
+              {selectedIds.size > 0 ? (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5 sm:px-5"
+                  role="status"
+                >
+                  <p className="text-sm">
+                    <span className="font-medium tabular-nums">
+                      {selectedIds.size}
+                    </span>{" "}
+                    {selectionScope === "all"
+                      ? "matching patients selected"
+                      : selectionScope === "page"
+                        ? "on this page selected"
+                        : "selected"}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {canArchive ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={archivePending || selectingAll}
+                        onClick={requestArchiveSelected}
+                      >
+                        Archive
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={archivePending || selectingAll}
+                      onClick={clearSelection}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+              <PatientSelectAllBanner
+                pageCount={visibleIds.length}
+                totalMatching={list.total}
+                scope={selectionScope}
+                selectingAll={selectingAll}
+                onSelectAllMatching={() => {
+                  void selectAllMatching()
+                }}
+                onClear={clearSelection}
+              />
+
+              <CardContent className="min-w-0 p-0">
+                {showInitialSkeleton ? (
+                  <PatientsTableSkeleton />
+                ) : rows.length === 0 ? (
+                  <Empty className="border-0 py-14">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <IconUsers aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>No patients found</EmptyTitle>
+                      <EmptyDescription className="max-w-sm">
+                        {emptyMessage}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <div
+                    className={cn(
+                      "min-w-0 overflow-x-auto",
+                      staleListBusyClassName(isRefreshing)
+                    )}
+                    aria-busy={isRefreshing || undefined}
+                  >
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-b hover:bg-transparent">
+                          <TableHead className="h-10 w-12 px-3 sm:px-4">
+                            <PatientSelectScopeControl
+                              pageCount={visibleIds.length}
+                              totalMatching={list.total}
+                              scope={selectionScope}
+                              allPageSelected={allVisibleSelected}
+                              somePageSelected={someVisibleSelected}
+                              selectingAll={selectingAll}
+                              disabled={archivePending}
+                              onSelectPage={selectCurrentPage}
+                              onSelectAllMatching={() => {
+                                void selectAllMatching()
+                              }}
+                              onClear={clearSelection}
                             />
-                            <span className="line-clamp-2">{allergyLabel}</span>
-                          </span>
-                        ) : (
-                          <span className="text-sm text-muted-foreground/60">
-                            None
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden px-3 py-2.5 sm:table-cell sm:px-4">
-                        {row.lastEditedAt ? (
-                          <>
-                            <p className="text-sm tabular-nums text-foreground">
-                              {new Date(row.lastEditedAt).toLocaleString(
-                                "en-PH",
-                                {
-                                  timeZone: "Asia/Manila",
-                                  dateStyle: "medium",
-                                }
-                              )}
-                            </p>
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              {row.lastEditedByName
-                                ? `by ${row.lastEditedByName}`
-                                : "Editor unknown"}
-                            </p>
-                          </>
-                        ) : (
-                          <p className="text-sm text-muted-foreground/60">
-                            Never edited
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-3 py-2.5 sm:px-4">
-                        <div className="flex flex-nowrap justify-end gap-1">
-                          {can(access.designation, "patients.view_profile") ? (
-                            <Button
-                              size="icon-sm"
-                              variant="outline"
-                              className="size-7"
-                              aria-label={`Profile ${patientFullName(row)}`}
-                              title="Profile"
-                              onClick={() =>
-                                openEnsuredPatient(row, setProfilePatient)
-                              }
+                          </TableHead>
+                          <TableHead className="h-10 px-3 sm:px-4">
+                            <DirectoryColumnHeader
+                              title="Patient"
+                              sortDirection={sortDirectionFor("patient")}
+                              onSortAsc={() => setColumnSort("patient", "asc")}
+                              onSortDesc={() => setColumnSort("patient", "desc")}
+                              onClearSort={() => setColumnSort("patient", "asc")}
+                            />
+                          </TableHead>
+                          <TableHead className="hidden h-10 px-3 sm:px-4 md:table-cell">
+                            <DirectoryColumnHeader
+                              title="Program"
+                              sortDirection={sortDirectionFor("program")}
+                              onSortAsc={() => setColumnSort("program", "asc")}
+                              onSortDesc={() => setColumnSort("program", "desc")}
+                              onClearSort={() => setColumnSort("patient", "asc")}
+                            />
+                          </TableHead>
+                          <TableHead className="hidden h-10 px-3 sm:px-4 lg:table-cell">
+                            <DirectoryColumnLabel title="Allergies / flags" />
+                          </TableHead>
+                          <TableHead className="hidden h-10 px-3 sm:px-4 sm:table-cell">
+                            <DirectoryColumnHeader
+                              title="Last edited"
+                              sortDirection={sortDirectionFor("lastVisit")}
+                              onSortAsc={() => setColumnSort("lastVisit", "asc")}
+                              onSortDesc={() => setColumnSort("lastVisit", "desc")}
+                              onClearSort={() => setColumnSort("patient", "asc")}
+                            />
+                          </TableHead>
+                          <TableHead className="h-10 px-3 text-right sm:px-4">
+                            <DirectoryColumnLabel
+                              title="Actions"
+                              className="justify-end"
+                            />
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((row) => {
+                          const selected = selectedIds.has(row.id)
+                          const allergyLabel =
+                            row.allergies?.trim() ||
+                            (row.medicalHistory?.allergy ? "Allergy noted" : null)
+                          const programLabel = patientTypeIsStudent(row.patientType)
+                            ? row.course?.trim() || null
+                            : null
+                          const campusId = patientCampusId(row)
+                          return (
+                            <TableRow
+                              key={row.id}
+                              data-state={selected ? "selected" : undefined}
+                              className="hover:bg-muted/30"
                             >
-                              <IconUser
-                                className="size-3.5"
-                                stroke={1.75}
-                                aria-hidden
-                              />
-                            </Button>
-                          ) : null}
-                          {canViewHistory ? (
-                            <Button
-                              size="icon-sm"
-                              variant="outline"
-                              className="size-7"
-                              aria-label={`History ${patientFullName(row)}`}
-                              title="History"
-                              onClick={() =>
-                                openEnsuredPatient(row, setHistoryPatient)
-                              }
-                            >
-                              <IconHistory
-                                className="size-3.5"
-                                stroke={1.75}
-                                aria-hidden
-                              />
-                            </Button>
-                          ) : null}
-                          {canViewDocs ? (
-                            <Button
-                              size="icon-sm"
-                              variant="outline"
-                              className="size-7"
-                              aria-label={`Documents ${patientFullName(row)}`}
-                              title="Documents"
-                              onClick={() =>
-                                openEnsuredPatient(row, setDocumentsPatient)
-                              }
-                            >
-                              <IconFileText
-                                className="size-3.5"
-                                stroke={1.75}
-                                aria-hidden
-                              />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    )
-                  })}
-              </TableBody>
-            </Table>
-            <TablePagination
-              page={list.page}
-              totalPages={list.totalPages}
-              totalItems={list.total}
-              pageSize={pageSize}
-              itemLabel="patient"
-              loading={isRefreshing}
-              onPageChange={setPage}
-            />
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                              <TableCell className="px-3 py-2.5 sm:px-4">
+                                <Checkbox
+                                  checked={selected}
+                                  onCheckedChange={(value) =>
+                                    toggleRow(row.id, !!value)
+                                  }
+                                  aria-label={`Select ${patientFullName(row)}`}
+                                />
+                              </TableCell>
+                              <TableCell className="max-w-[22rem] px-3 py-2.5 sm:px-4">
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                  <p className="truncate text-sm font-medium text-foreground">
+                                    {patientFullName(row)}
+                                  </p>
+                                  <Badge
+                                    variant="secondary"
+                                    className="h-5 shrink-0 px-1.5 text-[11px] font-normal text-muted-foreground"
+                                  >
+                                    {patientTypeLabel(row.patientType)}
+                                  </Badge>
+                                </div>
+                                <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
+                                  {CAMPUS_ID_LABEL}{" "}
+                                  <span className="text-foreground/70">
+                                    {campusId ?? "—"}
+                                  </span>
+                                  {patientTypeIsStudent(row.patientType) &&
+                                    row.yearLevel ? (
+                                    <span className="text-muted-foreground/80">
+                                      {" "}
+                                      · {row.yearLevel}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              </TableCell>
+                              <TableCell className="hidden px-3 py-2.5 text-sm tabular-nums sm:px-4 md:table-cell">
+                                {programLabel ? (
+                                  <span className="text-foreground">{programLabel}</span>
+                                ) : (
+                                  <span className="text-muted-foreground/60">—</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="hidden max-w-[14rem] px-3 py-2.5 sm:px-4 lg:table-cell">
+                                {allergyLabel ? (
+                                  <span className="inline-flex max-w-full items-start gap-1.5 text-sm text-warning">
+                                    <IconAlertTriangle
+                                      className="mt-0.5 size-3.5 shrink-0"
+                                      stroke={1.75}
+                                      aria-hidden
+                                    />
+                                    <span className="line-clamp-2">{allergyLabel}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-sm text-muted-foreground/60">
+                                    None
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className="hidden px-3 py-2.5 sm:table-cell sm:px-4">
+                                {row.lastEditedAt ? (
+                                  <>
+                                    <p className="text-sm tabular-nums text-foreground">
+                                      {new Date(row.lastEditedAt).toLocaleString(
+                                        "en-PH",
+                                        {
+                                          timeZone: "Asia/Manila",
+                                          dateStyle: "medium",
+                                        }
+                                      )}
+                                    </p>
+                                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                      {row.lastEditedByName
+                                        ? `by ${row.lastEditedByName}`
+                                        : "Editor unknown"}
+                                    </p>
+                                  </>
+                                ) : (
+                                  <p className="text-sm text-muted-foreground/60">
+                                    Never edited
+                                  </p>
+                                )}
+                              </TableCell>
+                              <TableCell className="px-3 py-2.5 sm:px-4">
+                                <div className="flex flex-nowrap justify-end gap-1">
+                                  {can(access.designation, "patients.view_profile") ? (
+                                    <Button
+                                      size="icon-sm"
+                                      variant="outline"
+                                      className="size-7"
+                                      aria-label={`Profile ${patientFullName(row)}`}
+                                      title="Profile"
+                                      onClick={() =>
+                                        openEnsuredPatient(row, setProfilePatient)
+                                      }
+                                    >
+                                      <IconUser
+                                        className="size-3.5"
+                                        stroke={1.75}
+                                        aria-hidden
+                                      />
+                                    </Button>
+                                  ) : null}
+                                  {canViewHistory ? (
+                                    <Button
+                                      size="icon-sm"
+                                      variant="outline"
+                                      className="size-7"
+                                      aria-label={`History ${patientFullName(row)}`}
+                                      title="History"
+                                      onClick={() =>
+                                        openEnsuredPatient(row, setHistoryPatient)
+                                      }
+                                    >
+                                      <IconHistory
+                                        className="size-3.5"
+                                        stroke={1.75}
+                                        aria-hidden
+                                      />
+                                    </Button>
+                                  ) : null}
+                                  {canViewDocs ? (
+                                    <Button
+                                      size="icon-sm"
+                                      variant="outline"
+                                      className="size-7"
+                                      aria-label={`Documents ${patientFullName(row)}`}
+                                      title="Documents"
+                                      onClick={() =>
+                                        openEnsuredPatient(row, setDocumentsPatient)
+                                      }
+                                    >
+                                      <IconFileText
+                                        className="size-3.5"
+                                        stroke={1.75}
+                                        aria-hidden
+                                      />
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                    <TablePagination
+                      page={list.page}
+                      totalPages={list.totalPages}
+                      totalItems={list.total}
+                      pageSize={pageSize}
+                      pageSizeOptions={PAGE_SIZE_OPTIONS}
+                      itemLabel="patient"
+                      loading={isRefreshing}
+                      onPageChange={setPage}
+                      onPageSizeChange={(next) => {
+                        setPageSize(next)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </PanelCell>
         </PanelGrid>
       </PanelFrame>

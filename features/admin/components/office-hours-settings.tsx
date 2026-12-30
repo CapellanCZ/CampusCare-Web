@@ -9,7 +9,7 @@ import { adminElevatedCardClassName } from "@/features/admin/lib/admin-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
+import { TimePicker } from "@/components/ui/time-picker"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -212,32 +212,33 @@ export function OfficeHoursSettings({
                 Closed
               </label>
               <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  type="time"
-                  className="w-[8.5rem]"
+                <TimePicker
+                  className="w-[9.5rem]"
                   disabled={day.isClosed}
                   value={day.startTime}
-                  onChange={(e) =>
+                  clearable={false}
+                  onChange={(next) =>
                     setDays((prev) =>
                       prev.map((d) =>
                         d.dayOfWeek === day.dayOfWeek
-                          ? { ...d, startTime: e.target.value }
+                          ? { ...d, startTime: next }
                           : d
                       )
                     )
                   }
                 />
                 <span className="text-muted-foreground">to</span>
-                <Input
-                  type="time"
-                  className="w-[8.5rem]"
+                <TimePicker
+                  className="w-[9.5rem]"
                   disabled={day.isClosed}
                   value={day.endTime}
-                  onChange={(e) =>
+                  clearable={false}
+                  align="end"
+                  onChange={(next) =>
                     setDays((prev) =>
                       prev.map((d) =>
                         d.dayOfWeek === day.dayOfWeek
-                          ? { ...d, endTime: e.target.value }
+                          ? { ...d, endTime: next }
                           : d
                       )
                     )
@@ -325,18 +326,17 @@ export function OfficeHoursSettings({
                 </div>
                 <div className="space-y-2">
                   <Label>Start</Label>
-                  <Input
-                    type="time"
+                  <TimePicker
                     value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
+                    onChange={setStartTime}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>End</Label>
-                  <Input
-                    type="time"
+                  <TimePicker
                     value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
+                    onChange={setEndTime}
+                    align="end"
                   />
                 </div>
                 <div className="flex items-end">

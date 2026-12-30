@@ -111,7 +111,7 @@ export type DeclineAppointmentRequestInput = {
 export type RescheduleAppointmentRequestInput = {
   id: string
   preferredDate: string
-  preferredTime: string
+  preferredTime?: string | null
   reason: string
 }
 

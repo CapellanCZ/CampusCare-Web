@@ -7,6 +7,7 @@ import {
   parseConsultationProviderType,
   resolveConsultationProviderType,
 } from "@/lib/health/consultation-workflow"
+import { manilaPartsFromIso } from "@/lib/health/clinic-datetime"
 import { canApproveConsultationRequest } from "@/lib/health/roles"
 import { systemIntakeNote } from "@/lib/health/intake-notes"
 import { assertAppointmentEligibleForQueueEntry } from "@/lib/health/ticket-schedule"
@@ -489,7 +490,7 @@ export async function admitWaitlistedAppointment(params: {
 export async function rescheduleAppointmentReservation(params: {
   appointmentId: string
   preferredDate: string
-  preferredTime: string
+  preferredTime?: string | null
   reason: string
   staffName: string
 }): Promise<HealthActionResult> {
@@ -503,13 +504,15 @@ export async function rescheduleAppointmentReservation(params: {
   if (!appt) return { ok: false, error: "Appointment not found." }
 
   const preferredDate = params.preferredDate.trim()
-  const preferredTime = params.preferredTime.trim().slice(0, 5)
+  const rawTime = params.preferredTime?.trim().slice(0, 5) ?? ""
   if (!/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
     return { ok: false, error: "preferredDate must be YYYY-MM-DD." }
   }
-  if (!/^\d{2}:\d{2}$/.test(preferredTime)) {
+  if (rawTime && !/^\d{2}:\d{2}$/.test(rawTime)) {
     return { ok: false, error: "preferredTime must be HH:mm." }
   }
+  const existingTime = manilaPartsFromIso(appt.starts_at as string).time
+  const preferredTime = rawTime || existingTime || "08:00"
 
   await releaseAppointmentReservation({
     appointmentId: params.appointmentId,

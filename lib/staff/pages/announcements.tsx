@@ -8,18 +8,25 @@ import type { AnnouncementListResult } from "@/types/announcement"
 export default async function StaffAnnouncementsPage() {
   const access = await requireStaffModule("announcements")
 
-  const emptyList: AnnouncementListResult = {
+  const emptyFeed: AnnouncementListResult = {
     items: [],
     total: 0,
     page: 1,
     pageSize: 6,
     totalPages: 1,
   }
+  const emptyList: AnnouncementListResult = {
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 5,
+    totalPages: 1,
+  }
 
   return (
     <AnnouncementsPage
       access={access}
-      initialFeed={emptyList}
+      initialFeed={emptyFeed}
       initialList={emptyList}
       initialStats={{
         published: 0,

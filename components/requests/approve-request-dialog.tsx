@@ -14,7 +14,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
+import { TimePicker } from "@/components/ui/time-picker"
 import {
   Select,
   SelectContent,
@@ -317,23 +319,22 @@ export function ApproveRequestDialog({
               <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
                 <Field className="gap-2">
                   <FieldLabel htmlFor="approve-schedule-date">Date</FieldLabel>
-                  <Input
+                  <DatePicker
                     id="approve-schedule-date"
-                    type="date"
                     value={scheduleDate}
-                    onChange={(event) => setScheduleDate(event.target.value)}
+                    onChange={setScheduleDate}
                     disabled={pending}
                     className={fieldInputClassName}
                   />
                 </Field>
                 <Field className="gap-2">
                   <FieldLabel htmlFor="approve-schedule-time">Time</FieldLabel>
-                  <Input
+                  <TimePicker
                     id="approve-schedule-time"
-                    type="time"
                     value={scheduleTime}
-                    onChange={(event) => setScheduleTime(event.target.value)}
+                    onChange={setScheduleTime}
                     disabled={pending}
+                    align="end"
                     className={fieldInputClassName}
                   />
                 </Field>

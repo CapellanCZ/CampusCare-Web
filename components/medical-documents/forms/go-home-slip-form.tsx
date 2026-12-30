@@ -1,6 +1,7 @@
 "use client"
 
 import type { GoHomeSlipPayload } from "@/types/medicalDocument"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -16,11 +17,10 @@ export function GoHomeSlipForm({
     <div className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="release-date">Release date</Label>
-        <Input
+        <DatePicker
           id="release-date"
-          type="date"
           value={value.releaseDate ?? ""}
-          onChange={(e) => onChange({ ...value, releaseDate: e.target.value })}
+          onChange={(next) => onChange({ ...value, releaseDate: next })}
         />
       </div>
       <div className="space-y-2">

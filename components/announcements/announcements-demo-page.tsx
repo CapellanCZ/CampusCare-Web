@@ -34,7 +34,7 @@ import {
   type AnnouncementCardDensity,
 } from "@/components/announcements/announcement-news-card"
 import { DemoPageHeader, DemoStatGrid } from "@/components/demo/demo-page"
-import { PageSizeSelect, TablePagination } from "@/components/shared/table-pagination"
+import { TablePagination } from "@/components/shared/table-pagination"
 import {
   PanelFrame,
   panelCardClassName,
@@ -115,14 +115,10 @@ import type {
   AnnouncementStatus,
 } from "@/types/announcement"
 
-const DEFAULT_PAGE_SIZE = 6
-const PAGE_SIZE_OPTIONS = [6, 12, 24, 50] as const
-const FEED_PAGE_SIZE = 24
-const FEED_PREVIEW_LIMITS: Record<AnnouncementCardDensity, number> = {
-  card: 6,
-  dense: 8,
-  list: 8,
-}
+const MANAGE_DEFAULT_PAGE_SIZE = 5
+const MANAGE_PAGE_SIZE_OPTIONS = [5, 10, 25, 50] as const
+const FEED_DEFAULT_PAGE_SIZE = 6
+const FEED_PAGE_SIZE_OPTIONS = [6, 12, 24, 50] as const
 const FEED_LAYOUT_STORAGE_KEY = "campuscare.announcements.feedLayout"
 const SEARCH_DEBOUNCE_MS = 300
 const STATUS_FILTERS = ["all", "published", "scheduled", "draft"] as const
@@ -133,10 +129,10 @@ const FEED_LAYOUTS: {
   label: string
   icon: ComponentType<{ className?: string; stroke?: number }>
 }[] = [
-  { value: "card", label: "Cards", icon: IconLayoutGrid },
-  { value: "dense", label: "Compact", icon: IconLayoutCards },
-  { value: "list", label: "List", icon: IconLayoutList },
-]
+    { value: "card", label: "Cards", icon: IconLayoutGrid },
+    { value: "dense", label: "Compact", icon: IconLayoutCards },
+    { value: "list", label: "List", icon: IconLayoutList },
+  ]
 
 function readStoredFeedLayout(): AnnouncementCardDensity {
   if (typeof window === "undefined") return "card"
@@ -269,7 +265,9 @@ export function AnnouncementsPage({
   const [debouncedQuery, setDebouncedQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
+  const [pageSize, setPageSize] = useState<number>(MANAGE_DEFAULT_PAGE_SIZE)
+  const [feedPage, setFeedPage] = useState(1)
+  const [feedPageSize, setFeedPageSize] = useState<number>(FEED_DEFAULT_PAGE_SIZE)
   const [feed, setFeed] = useState(cached?.feed ?? initialFeed)
   const [list, setList] = useState(cached?.list ?? initialList)
   const [stats, setStats] = useState(cached?.stats ?? initialStats)
@@ -285,7 +283,6 @@ export function AnnouncementsPage({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState<Announcement | null>(null)
   const [isPending, startTransition] = useTransition()
-  const [showAllFeed, setShowAllFeed] = useState(false)
   const [feedLayout, setFeedLayout] = useState<AnnouncementCardDensity>("card")
   const [feedLayoutReady, setFeedLayoutReady] = useState(false)
   const skipNextFetch = useRef(true)
@@ -296,7 +293,6 @@ export function AnnouncementsPage({
   const canEdit = can(d, "announcements.edit")
   const canPublish = can(d, "announcements.publish")
   const canDelete = can(d, "announcements.delete")
-  const feedPreviewLimit = FEED_PREVIEW_LIMITS[feedLayout]
 
   useEffect(() => {
     setFeedLayout(readStoredFeedLayout())
@@ -338,6 +334,7 @@ export function AnnouncementsPage({
       if (nextQuery === debouncedQuery) return
       setDebouncedQuery(nextQuery)
       setPage(1)
+      setFeedPage(1)
     }, SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [query, debouncedQuery])
@@ -347,16 +344,18 @@ export function AnnouncementsPage({
       nextQuery: string,
       nextPage: number,
       nextStatus: StatusFilter = statusFilter,
-      options?: { silent?: boolean }
+      options?: { silent?: boolean; nextFeedPage?: number }
     ) => {
       const silent = Boolean(options?.silent)
+      const targetFeedPage = options?.nextFeedPage ?? feedPage
       const isDefault =
         hydrateFromCache &&
         !nextQuery.trim() &&
         nextPage === 1 &&
-        pageSize === DEFAULT_PAGE_SIZE &&
-        nextStatus === "all" &&
-        !showAllFeed
+        pageSize === MANAGE_DEFAULT_PAGE_SIZE &&
+        targetFeedPage === 1 &&
+        feedPageSize === FEED_DEFAULT_PAGE_SIZE &&
+        nextStatus === "all"
 
       if (!silent) setLoading(true)
       try {
@@ -371,30 +370,30 @@ export function AnnouncementsPage({
         }
 
         const feedPromise = searchAnnouncementsAction(nextQuery, {
-          page: 1,
-          pageSize: showAllFeed ? 48 : FEED_PAGE_SIZE,
+          page: targetFeedPage,
+          pageSize: feedPageSize,
           sortBy: "updated_at",
           sortDirection: "desc",
           feed: true,
         })
         const managePromise = canManage
           ? searchAnnouncementsAction(nextQuery, {
-              page: nextPage,
-              pageSize,
-              sortBy: "updated_at",
-              sortDirection: "desc",
-              status: nextStatus === "all" ? "all" : nextStatus,
-            })
+            page: nextPage,
+            pageSize,
+            sortBy: "updated_at",
+            sortDirection: "desc",
+            status: nextStatus === "all" ? "all" : nextStatus,
+          })
           : Promise.resolve({
-              ok: true as const,
-              data: {
-                items: [] as Announcement[],
-                total: 0,
-                page: 1,
-                pageSize,
-                totalPages: 1,
-              },
-            })
+            ok: true as const,
+            data: {
+              items: [] as Announcement[],
+              total: 0,
+              page: 1,
+              pageSize,
+              totalPages: 1,
+            },
+          })
         const [feedResult, listResult, statsResult] = await Promise.all([
           feedPromise,
           managePromise,
@@ -428,16 +427,20 @@ export function AnnouncementsPage({
     [
       access.designation,
       canManage,
+      feedPage,
+      feedPageSize,
       hydrateFromCache,
       pageSize,
-      showAllFeed,
       statusFilter,
     ]
   )
 
   const refresh = useCallback(async () => {
-    await loadPage(debouncedQuery, page, statusFilter, { silent: true })
-  }, [debouncedQuery, page, statusFilter, loadPage])
+    await loadPage(debouncedQuery, page, statusFilter, {
+      silent: true,
+      nextFeedPage: feedPage,
+    })
+  }, [debouncedQuery, feedPage, page, statusFilter, loadPage])
 
   const { schedule: scheduleRefresh } = useInstantListRefresh(refresh, 400)
 
@@ -506,8 +509,10 @@ export function AnnouncementsPage({
       skipNextFetch.current = false
       return
     }
-    void loadPage(debouncedQuery, page, statusFilter)
-  }, [debouncedQuery, page, statusFilter, loadPage])
+    void loadPage(debouncedQuery, page, statusFilter, {
+      nextFeedPage: feedPage,
+    })
+  }, [debouncedQuery, feedPage, page, statusFilter, loadPage])
 
   const statCards = useMemo(() => toStatCards(stats), [stats])
   const rows = list.items
@@ -623,12 +628,6 @@ export function AnnouncementsPage({
     scheduleRefresh()
   }
 
-  const visibleFeed = showAllFeed
-    ? feed.items
-    : feed.items.slice(0, feedPreviewLimit)
-  const canExpandFeed =
-    feed.items.length > feedPreviewLimit || feed.total > feedPreviewLimit
-
   return (
     <main className="flex flex-col gap-6">
       <DemoPageHeader
@@ -708,51 +707,51 @@ export function AnnouncementsPage({
               </div>
             </div>
           </CardHeader>
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="min-w-0 p-0">
             {feedBusy.showInitialSkeleton ? (
-              <NewsFeedSkeleton density={feedLayout} />
+              <div className="p-4 sm:p-5">
+                <NewsFeedSkeleton density={feedLayout} />
+              </div>
             ) : hasFeed ? (
               <div
                 className={staleListBusyClassName(feedBusy.isRefreshing)}
                 aria-busy={feedBusy.isRefreshing || undefined}
               >
-                <div
-                  className={cn(
-                    feedLayout === "list"
-                      ? "flex flex-col gap-2"
-                      : feedLayout === "dense"
-                        ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-                        : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-                  )}
-                >
-                  {visibleFeed.map((item, index) => (
-                    <AnnouncementNewsCard
-                      key={item.id}
-                      announcement={item}
-                      density={feedLayout}
-                      entranceIndex={index}
-                      onClick={() => openAnnouncement(item)}
-                    />
-                  ))}
-                </div>
-                {canExpandFeed ? (
-                  <div className="flex flex-col items-center gap-1.5 border-t pt-4 mt-4">
-                    {!showAllFeed ? (
-                      <p className="text-xs text-muted-foreground">
-                        Showing {Math.min(feedPreviewLimit, feed.items.length)}{" "}
-                        of {feed.total || feed.items.length}
-                      </p>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setShowAllFeed((current) => !current)}
-                    >
-                      {showAllFeed ? "Show less" : "Show more"}
-                    </Button>
+                <div className="p-4 sm:p-5">
+                  <div
+                    className={cn(
+                      feedLayout === "list"
+                        ? "flex flex-col gap-2"
+                        : feedLayout === "dense"
+                          ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                          : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                    )}
+                  >
+                    {feed.items.map((item, index) => (
+                      <AnnouncementNewsCard
+                        key={item.id}
+                        announcement={item}
+                        density={feedLayout}
+                        entranceIndex={index}
+                        onClick={() => openAnnouncement(item)}
+                      />
+                    ))}
                   </div>
-                ) : null}
+                </div>
+                <TablePagination
+                  page={feed.page}
+                  totalPages={feed.totalPages}
+                  totalItems={feed.total}
+                  pageSize={feedPageSize}
+                  pageSizeOptions={FEED_PAGE_SIZE_OPTIONS}
+                  itemLabel="announcement"
+                  loading={feedBusy.isRefreshing}
+                  onPageChange={setFeedPage}
+                  onPageSizeChange={(next) => {
+                    setFeedPageSize(next)
+                    setFeedPage(1)
+                  }}
+                />
               </div>
             ) : (
               <Empty className="border-0 py-12">
@@ -823,16 +822,6 @@ export function AnnouncementsPage({
                     )}
                   </SelectContent>
                 </Select>
-                <PageSizeSelect
-                  value={pageSize}
-                  options={PAGE_SIZE_OPTIONS}
-                  disabled={isRefreshing}
-                  onChange={(next) => {
-                    setPageSize(next)
-                    setPage(1)
-                  }}
-                  className="w-full sm:w-[124px]"
-                />
                 <div className="relative w-full sm:w-72">
                   <IconSearch
                     className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -898,12 +887,12 @@ export function AnnouncementsPage({
                               label={announcementStatusLabel(row.status)}
                               toneClassName={
                                 STATUS_BADGE_TONE[
-                                  announcementStatusToneKey(row.status)
+                                announcementStatusToneKey(row.status)
                                 ]
                               }
                               dotClassName={
                                 STATUS_BADGE_DOT[
-                                  announcementStatusToneKey(row.status)
+                                announcementStatusToneKey(row.status)
                                 ]
                               }
                             />
@@ -979,9 +968,14 @@ export function AnnouncementsPage({
                     totalPages={list.totalPages}
                     totalItems={list.total}
                     pageSize={pageSize}
+                    pageSizeOptions={MANAGE_PAGE_SIZE_OPTIONS}
                     itemLabel="announcement"
                     loading={isRefreshing}
                     onPageChange={setPage}
+                    onPageSizeChange={(next) => {
+                      setPageSize(next)
+                      setPage(1)
+                    }}
                   />
                 </div>
               ) : (

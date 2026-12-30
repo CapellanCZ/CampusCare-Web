@@ -27,6 +27,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import {
   Popover,
@@ -521,13 +522,10 @@ function CertificateFormBody({
 
           <Field>
             <FieldLabel htmlFor="cert-valid-until">Valid until</FieldLabel>
-            <Input
+            <DatePicker
               id="cert-valid-until"
-              type="date"
               value={form.validUntil}
-              onChange={(event) =>
-                updateField("validUntil", event.target.value)
-              }
+              onChange={(next) => updateField("validUntil", next)}
               disabled={pending}
             />
           </Field>

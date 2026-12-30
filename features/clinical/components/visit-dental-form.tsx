@@ -3,6 +3,7 @@
 import { SelectWithOtherField } from "@/components/shared/select-with-other-field"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -216,12 +217,11 @@ export function VisitDentalForm({
             </Field>
             <Field>
               <FieldLabel htmlFor="followUpDate">Follow-up date</FieldLabel>
-              <Input
+              <DatePicker
                 id="followUpDate"
-                type="date"
                 disabled={readOnly || value.followUpRequired !== "yes"}
                 value={value.followUpDate}
-                onChange={(e) => update("followUpDate", e.target.value)}
+                onChange={(next) => update("followUpDate", next)}
               />
             </Field>
           </div>

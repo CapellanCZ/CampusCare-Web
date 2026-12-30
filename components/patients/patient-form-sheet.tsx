@@ -10,6 +10,7 @@ import {
 import { CampusIdInput } from "@/components/shared/campus-id-input"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -313,11 +314,10 @@ export function PatientFormSheet({
               </Field>
               <Field>
                 <FieldLabel htmlFor="birthDate">Birth date</FieldLabel>
-                <Input
+                <DatePicker
                   id="birthDate"
-                  type="date"
                   value={form.birthDate}
-                  onChange={(e) => update("birthDate", e.target.value)}
+                  onChange={(next) => update("birthDate", next)}
                 />
               </Field>
             </div>
@@ -412,11 +412,10 @@ export function PatientFormSheet({
             </Field>
             <Field>
               <FieldLabel htmlFor="lastVisit">Last visit</FieldLabel>
-              <Input
+              <DatePicker
                 id="lastVisit"
-                type="date"
                 value={form.lastVisit}
-                onChange={(e) => update("lastVisit", e.target.value)}
+                onChange={(next) => update("lastVisit", next)}
               />
             </Field>
           </FieldGroup>
