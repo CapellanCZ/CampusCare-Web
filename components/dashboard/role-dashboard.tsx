@@ -63,7 +63,6 @@ import {
   loadDashboardBundle,
   saveDashboardCache,
 } from "@/features/dashboard/lib/prefetch-dashboard"
-import { loadQueueBundle } from "@/features/queue/lib/prefetch-queue"
 import {
   dashboardCacheKey,
   staffCacheIsFresh,
@@ -208,18 +207,7 @@ export function RoleDashboard({
     }
     if (fresh) return
 
-    const isNurse = access.designation === "nurse"
-    const load = isNurse
-      ? Promise.all([
-          loadDashboardBundle(access.designation, { force: Boolean(hit) }),
-          // Warm queue SoT so the nurse queue opens from cache.
-          loadQueueBundle(access.designation, { force: Boolean(hit) }).catch(
-            () => null
-          ),
-        ]).then(([next]) => next)
-      : loadDashboardBundle(access.designation, { force: Boolean(hit) })
-
-    void load
+    void loadDashboardBundle(access.designation, { force: Boolean(hit) })
       .then((next) => {
         applyBundle(setBundle, next)
         setDataLoading(false)

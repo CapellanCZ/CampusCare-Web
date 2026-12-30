@@ -16,7 +16,8 @@ export function isConsultationRequestsNavHref(href: string): boolean {
 export function ConsultationRequestNavBadge() {
   const pathname = usePathname()
   const onRequestsPage = isConsultationRequestsNavHref(pathname)
-  const { count, bumped } = usePendingRequestNavCount(true)
+  // Skip badge polling/realtime while already on the requests page — the page owns its own data.
+  const { count, bumped } = usePendingRequestNavCount(!onRequestsPage)
 
   // Hide while the inbox is open — you're already looking at the work.
   if (onRequestsPage || count <= 0) return null

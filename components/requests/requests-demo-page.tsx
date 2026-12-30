@@ -390,11 +390,8 @@ export function RequestsPage({
       setRecentApproved(recentFromCache(hit, hit.list))
       setLoading(false)
     }
-    // Fresh cache: paint instantly; still soft-reconcile so realtime peers catch up.
-    if (fresh) {
-      void reconcileFromServer()
-      return
-    }
+    // Fresh cache: paint instantly; Realtime handles live updates.
+    if (fresh) return
     void loadRequestsBundle(access.designation, {
       force: Boolean(hit),
     })

@@ -324,24 +324,15 @@ export function QueuePage({
     setEarlyEntryMinutes(readQueueEarlyEntryMinutes())
   }, [])
 
-  // Re-evaluate appointment time eligibility while the dashboard stays open
-  // (scheduled tickets enter Waiting at the early-entry window without a DB change).
+  // Re-evaluate appointment time eligibility locally while the queue stays open
+  // (scheduled tickets enter Waiting at the early-entry window without a DB change;
+  // Supabase Realtime handles actual ticket/appointment mutations).
   useEffect(() => {
     const id = window.setInterval(() => {
       setScheduleTick((n) => n + 1)
-      const epoch = ticketsEpochRef.current
-      void loadQueueBundle(access.designation, { force: true })
-        .then((bundle) => {
-          if (epoch !== ticketsEpochRef.current) return
-          const tickets = mergeOpsTickets(bundle.tickets)
-          setLocalTickets(tickets)
-          setStats(bundle.stats)
-          saveQueueCache(access.designation, { ...bundle, tickets })
-        })
-        .catch(() => undefined)
     }, 15_000)
     return () => window.clearInterval(id)
-  }, [access.designation])
+  }, [])
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
   const [stationFilter, setStationFilter] = useState<string>("all")

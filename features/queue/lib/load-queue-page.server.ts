@@ -3,10 +3,6 @@ import "server-only"
 import type { StaffAccess } from "@/lib/auth/types"
 import {
   computeQueueStats,
-  getQueueActivity,
-  getNurseRecentlyServed,
-  getRecentlyServed,
-  getStationBoards,
   getTodayQueueTickets,
 } from "@/lib/health/queue-queries"
 import { stationForDesignation } from "@/lib/health/roles"
@@ -22,22 +18,13 @@ export async function loadQueuePageData(
     access.designation === "physician" || access.designation === "dentist"
       ? allTickets.filter((t) => t.station === station)
       : allTickets
-  const isPhysician = access.designation === "physician"
-  const isNurse = access.designation === "nurse"
 
-  const [boards, recent, activity] = await Promise.all([
-    isPhysician ? Promise.resolve([]) : getStationBoards(allTickets),
-    isNurse
-      ? getNurseRecentlyServed(8, tickets)
-      : getRecentlyServed(8, tickets),
-    isPhysician ? Promise.resolve([]) : getQueueActivity(8, allTickets),
-  ])
-
+  // QueuePage only renders tickets + stats; skip unused boards/recent/activity queries.
   return {
     tickets,
     stats: computeQueueStats(tickets),
-    boards,
-    recent,
-    activity,
+    boards: [],
+    recent: [],
+    activity: [],
   }
 }

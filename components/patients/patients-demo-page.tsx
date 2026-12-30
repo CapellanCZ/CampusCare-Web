@@ -11,10 +11,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react"
-import { useRouter } from "next/navigation"
 import { patientToasts } from "@/lib/feedback/toast-messages"
 import { appToast } from "@/lib/feedback/app-toast"
-import { staffBasePath } from "@/lib/auth/home-path"
 import { useCachedPatientPages } from "@/features/patients/hooks/use-cached-patient-pages"
 
 import { PatientDocumentsSheet } from "@/components/patients/patient-documents-sheet"
@@ -86,7 +84,6 @@ import {
   listMatchingPatientRecordIdsAction,
   searchPatientRecordsAction,
 } from "@/features/patients/actions"
-import { prefetchPatientHistory } from "@/features/patients/lib/prefetch-patient-history"
 import {
   getCachedPatients,
   loadPatientsBundle,
@@ -303,7 +300,6 @@ export function PatientsPage({
   const statsRef = useRef(stats)
   statsRef.current = stats
   const { confirmPreset } = useConfirm()
-  const router = useRouter()
   const pageCache = useCachedPatientPages()
 
   const canViewHistory = can(
@@ -323,13 +319,6 @@ export function PatientsPage({
   useEffect(() => {
     if (initialError) patientToasts.failed(initialError)
   }, [initialError])
-
-  // Prefetch Bin route so navigation feels instant.
-  useEffect(() => {
-    const base = staffBasePath(access.designation)
-    router.prefetch(`${base}/bin`)
-    router.prefetch(`${base}/patients`)
-  }, [access.designation, router])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1123,28 +1112,6 @@ export function PatientsPage({
                               className="size-7"
                               aria-label={`History ${patientFullName(row)}`}
                               title="History"
-                              onMouseEnter={() =>
-                                prefetchPatientHistory(
-                                  row,
-                                  historyStationFilterForDesignation(
-                                    access.designation
-                                  ),
-                                  clinicalScopeForDesignation(
-                                    access.designation
-                                  )
-                                )
-                              }
-                              onFocus={() =>
-                                prefetchPatientHistory(
-                                  row,
-                                  historyStationFilterForDesignation(
-                                    access.designation
-                                  ),
-                                  clinicalScopeForDesignation(
-                                    access.designation
-                                  )
-                                )
-                              }
                               onClick={() =>
                                 openEnsuredPatient(row, setHistoryPatient)
                               }

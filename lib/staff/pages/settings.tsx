@@ -2,47 +2,41 @@ import { requireStaffModule } from "@/lib/auth/require-module"
 
 export async function StaffSettingsPage() {
   const access = await requireStaffModule("settings")
-  const { getStaffProfile, getUserPreferences } = await import(
-    "@/services/staff-profile"
-  )
-  const { ProfileSettingsPage } = await import(
-    "@/components/settings/profile-settings-page"
-  )
-  const [profile, preferences] = await Promise.all([
-    getStaffProfile(access.userId),
-    getUserPreferences(access.userId),
-  ])
-
-  if (!profile) {
-    return (
-      <div className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
-        Unable to load your profile.
-      </div>
-    )
-  }
-
-  const profilePage = (
-    <ProfileSettingsPage
-      profile={profile}
-      preferences={preferences}
-      elevated={access.primaryRole === "admin"}
-    />
-  )
+  const [{ getStaffProfile, getUserPreferences }, { ProfileSettingsPage }] =
+    await Promise.all([
+      import("@/services/staff-profile"),
+      import("@/components/settings/profile-settings-page"),
+    ])
 
   if (access.primaryRole === "admin") {
-    const { loadOfficeHoursBundle } = await import(
-      "@/features/availability/actions/availability"
-    )
-    const { OfficeHoursSettings } = await import(
-      "@/features/admin/components/office-hours-settings"
-    )
-    const { adminPageShellClassName } = await import(
-      "@/features/admin/lib/admin-surface"
-    )
-    const bundle = await loadOfficeHoursBundle()
+    const [
+      { loadOfficeHoursBundle },
+      { OfficeHoursSettings },
+      { adminPageShellClassName },
+    ] = await Promise.all([
+      import("@/features/availability/actions/availability"),
+      import("@/features/admin/components/office-hours-settings"),
+      import("@/features/admin/lib/admin-surface"),
+    ])
+    const [profile, preferences, bundle] = await Promise.all([
+      getStaffProfile(access.userId),
+      getUserPreferences(access.userId),
+      loadOfficeHoursBundle(),
+    ])
+    if (!profile) {
+      return (
+        <div className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
+          Unable to load your profile.
+        </div>
+      )
+    }
     return (
       <div className={adminPageShellClassName("gap-8")}>
-        {profilePage}
+        <ProfileSettingsPage
+          profile={profile}
+          preferences={preferences}
+          elevated
+        />
         <OfficeHoursSettings
           access={access}
           clinicHours={bundle.clinicHours}
@@ -52,44 +46,34 @@ export async function StaffSettingsPage() {
     )
   }
 
-  if (access.primaryRole === "physician") {
-    const { getClinicHours, getStaffWeeklyHours } = await import(
-      "@/lib/availability/queries"
+  if (access.primaryRole === "physician" || access.primaryRole === "dentist") {
+    const [{ getClinicHours, getStaffWeeklyHours }, { StaffSchedulePage }] =
+      await Promise.all([
+        import("@/lib/availability/queries"),
+        import("@/features/availability/components/staff-schedule-page"),
+      ])
+    const [profile, preferences, availability, clinicHours] = await Promise.all(
+      [
+        getStaffProfile(access.userId),
+        getUserPreferences(access.userId),
+        getStaffWeeklyHours(access.userId),
+        getClinicHours(),
+      ]
     )
-    const { StaffSchedulePage } = await import(
-      "@/features/availability/components/staff-schedule-page"
-    )
-    const [availability, clinicHours] = await Promise.all([
-      getStaffWeeklyHours(access.userId),
-      getClinicHours(),
-    ])
+    if (!profile) {
+      return (
+        <div className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
+          Unable to load your profile.
+        </div>
+      )
+    }
     return (
       <div className="flex flex-1 flex-col gap-8">
-        {profilePage}
-        <StaffSchedulePage
-          doctorName={access.fullName}
-          availability={availability}
-          clinicHours={clinicHours}
-          embeddedInSettings
+        <ProfileSettingsPage
+          profile={profile}
+          preferences={preferences}
+          elevated={false}
         />
-      </div>
-    )
-  }
-
-  if (access.primaryRole === "dentist") {
-    const { getClinicHours, getStaffWeeklyHours } = await import(
-      "@/lib/availability/queries"
-    )
-    const { StaffSchedulePage } = await import(
-      "@/features/availability/components/staff-schedule-page"
-    )
-    const [availability, clinicHours] = await Promise.all([
-      getStaffWeeklyHours(access.userId),
-      getClinicHours(),
-    ])
-    return (
-      <div className="flex flex-1 flex-col gap-8">
-        {profilePage}
         <StaffSchedulePage
           doctorName={access.fullName}
           availability={availability}
@@ -101,23 +85,32 @@ export async function StaffSettingsPage() {
   }
 
   if (access.primaryRole === "nurse") {
-    const { getClinicCapacities } = await import(
-      "@/services/consultation-capacity"
-    )
-    const { getClinicHours, getStaffWeeklyHours } = await import(
-      "@/lib/availability/queries"
-    )
-    const { ConsultationCapacitySettings } = await import(
-      "@/features/admin/components/consultation-capacity-settings"
-    )
-    const { StaffSchedulePage } = await import(
-      "@/features/availability/components/staff-schedule-page"
-    )
-    const [capacities, availability, clinicHours] = await Promise.all([
-      getClinicCapacities(),
-      getStaffWeeklyHours(access.userId),
-      getClinicHours(),
+    const [
+      { getClinicCapacities },
+      { getClinicHours, getStaffWeeklyHours },
+      { ConsultationCapacitySettings },
+      { StaffSchedulePage },
+    ] = await Promise.all([
+      import("@/services/consultation-capacity"),
+      import("@/lib/availability/queries"),
+      import("@/features/admin/components/consultation-capacity-settings"),
+      import("@/features/availability/components/staff-schedule-page"),
     ])
+    const [profile, preferences, capacities, availability, clinicHours] =
+      await Promise.all([
+        getStaffProfile(access.userId),
+        getUserPreferences(access.userId),
+        getClinicCapacities(),
+        getStaffWeeklyHours(access.userId),
+        getClinicHours(),
+      ])
+    if (!profile) {
+      return (
+        <div className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
+          Unable to load your profile.
+        </div>
+      )
+    }
     return (
       <div className="flex flex-1 flex-col gap-8">
         <ProfileSettingsPage
@@ -140,5 +133,24 @@ export async function StaffSettingsPage() {
     )
   }
 
-  return profilePage
+  const [profile, preferences] = await Promise.all([
+    getStaffProfile(access.userId),
+    getUserPreferences(access.userId),
+  ])
+
+  if (!profile) {
+    return (
+      <div className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
+        Unable to load your profile.
+      </div>
+    )
+  }
+
+  return (
+    <ProfileSettingsPage
+      profile={profile}
+      preferences={preferences}
+      elevated={false}
+    />
+  )
 }

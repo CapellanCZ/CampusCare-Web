@@ -107,9 +107,11 @@ export async function loadMyBreakBundle(): Promise<{
   }
 
   const supabase = await createClient()
-  await clearExpiredClinicBreak(supabase)
-  await clearExpiredStaffBreak(supabase, access.userId)
-  await ensureStaffDutyRow(access.userId, supabase)
+  await Promise.all([
+    clearExpiredClinicBreak(supabase),
+    clearExpiredStaffBreak(supabase, access.userId),
+    ensureStaffDutyRow(access.userId, supabase),
+  ])
 
   const [clinicBreak, staffBreak, dutyStatus] = await Promise.all([
     getClinicBreakStatus(supabase),

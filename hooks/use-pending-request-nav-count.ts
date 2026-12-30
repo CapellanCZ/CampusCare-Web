@@ -6,7 +6,6 @@ import { useOptionalStaffAccess } from "@/components/staff-access-provider"
 import { fetchConsultationRequestStatsAction } from "@/features/requests/actions"
 import {
   getCachedRequests,
-  loadRequestsBundle,
   REQUESTS_STATS_EVENT,
 } from "@/features/requests/lib/prefetch-requests"
 import { useStaffRealtimeRefresh } from "@/hooks/use-staff-realtime-refresh"
@@ -16,10 +15,25 @@ import {
   staffCacheIsFresh,
 } from "@/lib/ui/staff-data-cache"
 
+/** Single-flight deduplication for lightweight pending-count fetches. */
+let inflightPendingCount: Promise<number | null> | null = null
+
+function fetchPendingCountOnce(): Promise<number | null> {
+  if (inflightPendingCount) return inflightPendingCount
+  const request = fetchConsultationRequestStatsAction()
+    .then((result) => (result.ok ? (result.data.pending ?? 0) : null))
+    .catch(() => null)
+    .finally(() => {
+      if (inflightPendingCount === request) inflightPendingCount = null
+    })
+  inflightPendingCount = request
+  return request
+}
+
 /**
  * Live pending consultation-request count for sidebar nav badges.
- * Seeds from the shared requests page cache so shell mount does not add an
- * extra stats POST when the requests bundle is already warm / in-flight.
+ * Uses the lightweight stats action (never fetches the full requests page bundle)
+ * and reuses the shared requests cache when already fresh.
  */
 export function usePendingRequestNavCount(enabled: boolean) {
   const access = useOptionalStaffAccess()
@@ -55,20 +69,8 @@ export function usePendingRequestNavCount(enabled: boolean) {
         }
       }
 
-      try {
-        const bundle = await loadRequestsBundle(role, {
-          force: options?.force,
-        })
-        applyCount(bundle.stats.pending ?? 0)
-      } catch {
-        try {
-          const result = await fetchConsultationRequestStatsAction()
-          if (!result.ok) return
-          applyCount(result.data.pending ?? 0)
-        } catch {
-          // Auth/network blip — keep last painted count.
-        }
-      }
+      const next = await fetchPendingCountOnce()
+      if (next !== null) applyCount(next)
     },
     [applyCount, enabled, role]
   )

@@ -24,17 +24,11 @@ import {
   isConsultationRequestsNavHref,
 } from "@/components/dashboard/consultation-request-nav-badge"
 import { useOptionalNavPending } from "@/components/dashboard/nav-pending"
-import { warmStaffRouteData } from "@/components/nav-warm"
-import { useStaffAccess } from "@/components/staff-access-provider"
 import { IconChevronRight } from "@tabler/icons-react"
-
-type ClinicRole = "nurse" | "physician" | "dentist" | "admin"
 
 function useNavLinkHandlers() {
   const { isMobile, setOpenMobile } = useSidebar()
   const navPending = useOptionalNavPending()
-  const { primaryRole, designation } = useStaffAccess()
-  const role = (primaryRole ?? designation) as ClinicRole | null
 
   return (href: string) => ({
     onClick: (event: MouseEvent<HTMLAnchorElement>) => {
@@ -55,16 +49,7 @@ function useNavLinkHandlers() {
         return
       }
       navPending?.markPending(href)
-      if (role) void warmStaffRouteData(href, role)
       if (isMobile) setOpenMobile(false)
-    },
-    onMouseEnter: () => {
-      navPending?.prefetch(href)
-      if (role) void warmStaffRouteData(href, role)
-    },
-    onFocus: () => {
-      navPending?.prefetch(href)
-      if (role) void warmStaffRouteData(href, role)
     },
   })
 }
@@ -86,6 +71,7 @@ export function NavGroup({ label, items }: SidebarNavGroup) {
                 render={
                   <Link
                     href={item.path ?? "#"}
+                    prefetch={false}
                     {...(item.path ? linkHandlers(item.path) : {})}
                   />
                 }
@@ -137,6 +123,7 @@ function CollapsibleNavItem({ item }: { item: SidebarNavItem }) {
                 render={
                   <Link
                     href={subItem.path ?? "#"}
+                    prefetch={false}
                     {...(subItem.path ? linkHandlers(subItem.path) : {})}
                   />
                 }

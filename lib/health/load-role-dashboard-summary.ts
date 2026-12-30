@@ -277,7 +277,7 @@ export async function loadRoleDashboardSummary(input: {
     isNurse || isAdmin
       ? Promise.resolve(emptyCertificateStats)
       : getMedicalCertificateStats(userId).catch(() => emptyCertificateStats),
-    isSpecialty
+    isDentist
       ? getDirectoryPatientRecordStats().catch(() => null)
       : Promise.resolve(null),
     isAdmin
@@ -292,10 +292,10 @@ export async function loadRoleDashboardSummary(input: {
       : isAdmin
         ? buildAnnouncements("stats")
         : buildAnnouncements("preview"),
-    // Admin must not hydrate named request previews.
-    isAdmin
-      ? Promise.resolve({ pendingCount: 0, recent: [] })
-      : buildRequests(isNurse ? 50 : 6),
+    // Only nurses triage consultation requests on the dashboard.
+    isNurse
+      ? buildRequests(50)
+      : Promise.resolve({ pendingCount: 0, recent: [] }),
     isSpecialty
       ? loadRecentConsultations(isDentist ? "dentist" : "physician")
       : Promise.resolve([]),

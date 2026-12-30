@@ -2,6 +2,7 @@ import "server-only"
 
 import { loadAdminOpsSnapshot } from "@/features/admin/data/ops-snapshot"
 import type { DashboardPageBundle } from "@/features/dashboard/lib/dashboard-page-types"
+import { emptyDashboardBundle } from "@/features/dashboard/lib/empty-dashboard"
 import type { StaffAccess } from "@/lib/auth/types"
 import {
   enrichDashboardKpis,
@@ -14,9 +15,19 @@ import { getNurseRecentlyServed } from "@/lib/health/queue-queries"
 export async function loadDashboardPageData(
   access: StaffAccess
 ): Promise<DashboardPageBundle> {
+  // Admin dashboard only renders AdminDashboardView(ops) — skip unused KPIs,
+  // staff directory, and announcement stats queries.
+  if (access.designation === "admin") {
+    const ops = await loadAdminOpsSnapshot()
+    return {
+      ...emptyDashboardBundle("admin"),
+      ops,
+    }
+  }
+
   const bundle = await getDashboardBundle(access.designation)
 
-  const [summary, recent, ops] = await Promise.all([
+  const [summary, recent] = await Promise.all([
     loadRoleDashboardSummary({
       designation: access.designation,
       userId: access.userId,
@@ -26,9 +37,6 @@ export async function loadDashboardPageData(
     access.designation === "nurse"
       ? getNurseRecentlyServed(6, bundle.allTickets)
       : Promise.resolve(bundle.recent),
-    access.designation === "admin"
-      ? loadAdminOpsSnapshot()
-      : Promise.resolve(null),
   ])
 
   const kpis = enrichDashboardKpis(
@@ -46,6 +54,6 @@ export async function loadDashboardPageData(
     recent,
     stats: bundle.stats,
     summary,
-    ops,
+    ops: null,
   }
 }

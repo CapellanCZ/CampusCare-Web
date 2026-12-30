@@ -84,6 +84,8 @@ export function AppShell({
 }) {
   const role = access.primaryRole
   const breakMode = breakModeForRole(role)
+  const isClinical =
+    role === "nurse" || role === "physician" || role === "dentist"
 
   return (
     <StaffAccessProvider access={access}>
@@ -91,9 +93,9 @@ export function AppShell({
         <BreakModeProvider mode={breakMode} role={role}>
           <DutyStatusProvider role={role}>
             {/* No idle bulk router.prefetch — that pulled every staff RSC
-                (auth + page) after mount. Hover/click still prefetches. */}
+                (auth + page) after mount. */}
             <NavPendingProvider>
-              <StaffRealtimeShell />
+              {isClinical ? <StaffRealtimeShell /> : null}
               <ShellBody isAdmin={role === "admin"}>{children}</ShellBody>
             </NavPendingProvider>
           </DutyStatusProvider>

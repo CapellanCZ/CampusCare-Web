@@ -97,6 +97,7 @@ function HeaderNotificationsInbox() {
   const clearingRef = useRef(false)
   const clearTimerRef = useRef<number | null>(null)
   const knownIdsRef = useRef<Set<string> | null>(null)
+  const realtimeSubscribedRef = useRef(false)
   const itemsRef = useRef(items)
   itemsRef.current = items
 
@@ -249,21 +250,38 @@ function HeaderNotificationsInbox() {
         }
       )
       .subscribe((status, err) => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.warn("[realtime] staff-notifications", status, err ?? "")
-          // Channel unhealthy — pull fresh inbox urgently.
-          load({ urgent: true })
+        if (status === "SUBSCRIBED") {
+          realtimeSubscribedRef.current = true
+          return
+        }
+        if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          realtimeSubscribedRef.current = false
+          if (status !== "CLOSED") {
+            console.warn("[realtime] staff-notifications", status, err ?? "")
+            // Channel unhealthy — pull fresh inbox urgently.
+            load({ urgent: true })
+          }
         }
       })
 
     return () => {
+      realtimeSubscribedRef.current = false
       void client.removeChannel(channel)
     }
   }, [userId, designation, applyInbox, load])
 
   useEffect(() => {
     load({ urgent: true })
-    const id = window.setInterval(() => load({ urgent: true }), BACKUP_POLL_MS)
+    // Backup poll only when Realtime is not subscribed — avoid redundant 60s fetches.
+    const id = window.setInterval(() => {
+      if (!realtimeSubscribedRef.current) {
+        load({ urgent: true })
+      }
+    }, BACKUP_POLL_MS)
     const onPrefs = () => {
       clearSessionNotifyPrefs()
       load({ refreshPrefs: true, urgent: true })
